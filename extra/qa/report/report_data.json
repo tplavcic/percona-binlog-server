@@ -2189,14 +2189,6 @@
  ],
  "comparison": {
   "sources": {
-   "manish": {
-    "name": "Manish's findings",
-    "title": "Binlog Server Defect Reports: New PBT Findings",
-    "date": "Oct 19, 2026 (doc, unchanged since the PDF)",
-    "version": "PBS 0.4",
-    "count": 15,
-    "excluded": "Its findings 1, 3, 4, 5, 6 and 8 are already filed as tickets 1, 3, 5 and 8 and are not described in the PDF. These ticket numbers are the numbers of Hrvoje's list."
-   },
    "hrvoje": {
     "name": "Hrvoje's tickets",
     "title": "Binlog Server Bug Tickets",
@@ -2209,17 +2201,8 @@
   "cross": [
    {
     "ours": [
-     "PBT-001"
-    ],
-    "manish": "#2",
-    "hrvoje": "",
-    "note": ""
-   },
-   {
-    "ours": [
      "PBT-002"
     ],
-    "manish": "ticket 3 (filed)",
     "hrvoje": "#3",
     "note": "Out-of-range GNO in text."
    },
@@ -2227,7 +2210,6 @@
     "ours": [
      "PBT-003"
     ],
-    "manish": "ticket 3 (filed)",
     "hrvoje": "#3",
     "note": "add_interval / subtract_interval upper bound."
    },
@@ -2236,7 +2218,6 @@
      "PBT-005",
      "PBT-007"
     ],
-    "manish": "ticket 3 (filed)",
     "hrvoje": "#3",
     "note": "Binary decoder: zero-range TSID, nil UUID."
    },
@@ -2244,23 +2225,13 @@
     "ours": [
      "PBT-006"
     ],
-    "manish": "ticket 3 (filed)",
     "hrvoje": "#3 (partly)",
     "note": "Hrvoje covers ranges starting at GNO 0; we also find bounds above the maximum GNO and unsorted or adjacent intervals."
    },
    {
     "ours": [
-     "PBT-004"
-    ],
-    "manish": "#7",
-    "hrvoje": "",
-    "note": ""
-   },
-   {
-    "ours": [
      "PBT-008"
     ],
-    "manish": "ticket 5 (filed)",
     "hrvoje": "#5",
     "note": ""
    },
@@ -2268,47 +2239,20 @@
     "ours": [
      "PBT-011"
     ],
-    "manish": "ticket 8 (filed)",
     "hrvoje": "#8",
-    "note": ""
-   },
-   {
-    "ours": [
-     "PBT-012"
-    ],
-    "manish": "#11",
-    "hrvoje": "",
     "note": ""
    },
    {
     "ours": [
      "PBT-017"
     ],
-    "manish": "ticket 1 (filed)",
     "hrvoje": "#1",
     "note": "Both fixed by dd136e5 (PBS-68); Hrvoje's ticket still says open."
    },
    {
     "ours": [
-     "PBT-018"
-    ],
-    "manish": "#12",
-    "hrvoje": "",
-    "note": ""
-   },
-   {
-    "ours": [
-     "PBT-029"
-    ],
-    "manish": "#10",
-    "hrvoje": "",
-    "note": ""
-   },
-   {
-    "ours": [
      "PBT-032"
     ],
-    "manish": "",
     "hrvoje": "#11",
     "note": "Out-of-range times are normalised."
    },
@@ -2316,7 +2260,6 @@
     "ours": [
      "PBT-033"
     ],
-    "manish": "",
     "hrvoje": "#14 (fixed, PBS-80)",
     "note": "Both closed by PBS-80 / PBS-98 (4717df9): GTID mode without rewrite no longer exists."
    },
@@ -2324,7 +2267,6 @@
     "ours": [
      "PBT-035"
     ],
-    "manish": "",
     "hrvoje": "#6",
     "note": ""
    },
@@ -2332,7 +2274,6 @@
     "ours": [
      "PBT-039"
     ],
-    "manish": "",
     "hrvoje": "#73 (fixed, PBS-150), #18 (related)",
     "note": "Fixed upstream in 0e45db5 (PBS-150): the collector flushes before reporting success. DiskFullFetchSucceedsOnlyWhenCompleteMySQL guards it."
    },
@@ -2340,7 +2281,6 @@
     "ours": [
      "PBT-040"
     ],
-    "manish": "",
     "hrvoje": "#24",
     "note": "Hrvoje's ticket is closed as \"not a bug\" (unsupported scenario)."
    },
@@ -2349,7 +2289,6 @@
      "PBT-041",
      "PBT-069"
     ],
-    "manish": "",
     "hrvoje": "#25",
     "note": "Reproduced by D41 (a reset source followed with exit code 0, PBT-069). PBT-041 (failover in GTID mode without rewrite) is obsolete since 4717df9."
    },
@@ -2357,7 +2296,6 @@
     "ours": [
      "PBT-042"
     ],
-    "manish": "",
     "hrvoje": "#29",
     "note": ""
    },
@@ -2365,7 +2303,6 @@
     "ours": [
      "PBT-044"
     ],
-    "manish": "",
     "hrvoje": "#39",
     "note": "The crash is fixed by dd136e5 (PBS-112): only the session ends now (his ticket agrees and keeps the not-refused position open: our PBT-037). D42: the GTID-mode trigger (a too long stored transaction_length skipped by a GTID dump) passes."
    },
@@ -2373,7 +2310,6 @@
     "ours": [
      "PBT-045"
     ],
-    "manish": "",
     "hrvoje": "#23, #47 (related)",
     "note": "Found independently by D22. Hrvoje's ticket 47 (PBS-121) is the missing reason in the log, which PBT-045 also notes."
    },
@@ -2382,7 +2318,6 @@
      "PBT-046",
      "PBT-047"
     ],
-    "manish": "",
     "hrvoje": "#46",
     "note": "Found independently on the same day (D25). Both fixed upstream by PBS-31 parts 2/3 (6b0960f); Hrvoje marks his ticket fixed too."
    },
@@ -2390,7 +2325,6 @@
     "ours": [
      "PBT-049"
     ],
-    "manish": "",
     "hrvoje": "#48",
     "note": "Found independently: after 6b0960f a plain client is refused without error 3159. Both rated low."
    },
@@ -2398,7 +2332,6 @@
     "ours": [
      "PBT-050"
     ],
-    "manish": "",
     "hrvoje": "#40",
     "note": "Reproduced end to end by D26: after FLUSH BINARY LOGS with a quiet source no heartbeats at all."
    },
@@ -2407,7 +2340,6 @@
      "PBT-051",
      "PBT-052"
     ],
-    "manish": "",
     "hrvoje": "#20 (open part)",
     "note": "D27 against the MySQL source. PBT-051 (purged GTIDs missing) fixed upstream by PBS-120; PBT-052 (ahead of the source) still open."
    },
@@ -2415,7 +2347,6 @@
     "ours": [
      "PBT-054"
     ],
-    "manish": "",
     "hrvoje": "#38",
     "note": "Reproduced by D28. Since PBS-120 the dump gets error 1236 (MySQL's \"Could not find first log file name\") instead of a dropped connection; upstream follows MySQL here, Hrvoje's ticket expects waiting."
    },
@@ -2423,7 +2354,6 @@
     "ours": [
      "PBT-055"
     ],
-    "manish": "",
     "hrvoje": "#26 (partly fixed)",
     "note": "Reproduced by D28; since PBS-120 refused with error 1236 like PBT-054."
    },
@@ -2431,7 +2361,6 @@
     "ours": [
      "PBT-056"
     ],
-    "manish": "",
     "hrvoje": "#43",
     "note": "Reproduced by D29: 8.2 s with read_timeout 10 s, with or without a client."
    },
@@ -2439,7 +2368,6 @@
     "ours": [
      "PBT-057"
     ],
-    "manish": "",
     "hrvoje": "#32",
     "note": "Same simulated crash (data written, metadata not) as Hrvoje's storage property; also 4 of 4 bytes."
    },
@@ -2447,7 +2375,6 @@
     "ours": [
      "PBT-058"
     ],
-    "manish": "",
     "hrvoje": "#17",
     "note": "Measured end to end through an S3 proxy by D31 (10.8x with a checkpoint per transaction)."
    },
@@ -2455,7 +2382,6 @@
     "ours": [
      "PBT-059"
     ],
-    "manish": "",
     "hrvoje": "#28",
     "note": "Found end to end with the binaries by D32; Hrvoje has the same at the storage level."
    },
@@ -2463,7 +2389,6 @@
     "ours": [
      "PBT-060"
     ],
-    "manish": "",
     "hrvoje": "#10",
     "note": "Reproduced end to end by D33 (16,800,048-byte event, EMSGSIZE in the listener)."
    },
@@ -2471,7 +2396,6 @@
     "ours": [
      "PBT-061"
     ],
-    "manish": "",
     "hrvoje": "#30",
     "note": "Reproduced end to end by D35 (MY-013117 on a gtid_mode=ON replica)."
    },
@@ -2479,7 +2403,6 @@
     "ours": [
      "PBT-063"
     ],
-    "manish": "",
     "hrvoje": "#47",
     "note": "Reproduced end to end by D36 (smallest case: a wrong password)."
    },
@@ -2487,7 +2410,6 @@
     "ours": [
      "PBT-064"
     ],
-    "manish": "",
     "hrvoje": "#42",
     "note": "Reproduced end to end by D36."
    },
@@ -2495,7 +2417,6 @@
     "ours": [
      "PBT-065"
     ],
-    "manish": "",
     "hrvoje": "#55",
     "note": "Reproduced end to end by D38 (pull with a lowered RLIMIT_NOFILE, idle-connection flood)."
    },
@@ -2503,7 +2424,6 @@
     "ours": [
      "PBT-066"
     ],
-    "manish": "",
     "hrvoje": "#54",
     "note": "Reproduced by D39; agreed that switching encryption off silently is a bug."
    },
@@ -2512,7 +2432,6 @@
      "PBT-067",
      "PBT-068"
     ],
-    "manish": "",
     "hrvoje": "#53 (PBS-126)",
     "note": "D40: data and metadata tampering at the storage level (PBT-067), and end to end the listener streaming an event with a wrong CRC32 (PBT-068)."
    },
@@ -2520,7 +2439,6 @@
     "ours": [
      "PBT-070"
     ],
-    "manish": "",
     "hrvoje": "#56",
     "note": "Reproduced by D44 (umask 000: storage files 0666)."
    },
@@ -2528,7 +2446,6 @@
     "ours": [
      "PBT-071"
     ],
-    "manish": "",
     "hrvoje": "#57",
     "note": "Reproduced by D45 (a planted next-binlog symlink is written through)."
    },
@@ -2536,7 +2453,6 @@
     "ours": [
      "PBT-072"
     ],
-    "manish": "",
     "hrvoje": "#45 (fixed, PBS-118)",
     "note": "D46 passes since dd6b598."
    },
@@ -2544,7 +2460,6 @@
     "ours": [
      "PBT-073"
     ],
-    "manish": "",
     "hrvoje": "#72",
     "note": "Reproduced by D47 (40,029-byte SET statement)."
    },
@@ -2552,7 +2467,6 @@
     "ours": [
      "PBT-074"
     ],
-    "manish": "",
     "hrvoje": "#81",
     "note": "Reproduced by D48 (edited added_gtids)."
    },
@@ -2560,7 +2474,6 @@
     "ours": [
      "PBT-075"
     ],
-    "manish": "",
     "hrvoje": "#85",
     "note": "Reproduced by D49 (replaced KEK bytes)."
    },
@@ -2568,7 +2481,6 @@
     "ours": [
      "PBT-077"
     ],
-    "manish": "",
     "hrvoje": "#62",
     "note": "Reproduced by D51 (record removed, 8 bytes appended in plaintext)."
    },
@@ -2576,7 +2488,6 @@
     "ours": [
      "PBT-078"
     ],
-    "manish": "",
     "hrvoje": "#92",
     "note": "Reproduced by D52 (a line feed in a statement forges a log line)."
    },
@@ -2584,7 +2495,6 @@
     "ours": [
      "PBT-079"
     ],
-    "manish": "",
     "hrvoje": "#88",
     "note": "Reproduced by D53 with SET gtid_next instead of a proxy (300 gapped transactions: 6 x the source bytes)."
    },
@@ -2592,7 +2502,6 @@
     "ours": [
      "PBT-080"
     ],
-    "manish": "",
     "hrvoje": "#82",
     "note": "Reproduced by D55 with a proxy that lowers transaction_length (the GTID event alone stored as the transaction)."
    },
@@ -2600,7 +2509,6 @@
     "ours": [
      "PBT-081"
     ],
-    "manish": "",
     "hrvoje": "#87",
     "note": "Reproduced by D56 with an honest source: 256 MiB in one binlog without checkpoint settings, +516 MiB peak RSS."
    },
@@ -2608,7 +2516,6 @@
     "ours": [
      "PBT-082"
     ],
-    "manish": "",
     "hrvoje": "#60",
     "note": "Reproduced by D57: the source presents a certificate PBS was not told to trust (what a man in the middle would show); fetch accepts it."
    },
@@ -2616,7 +2523,6 @@
     "ours": [
      "PBT-083"
     ],
-    "manish": "",
     "hrvoje": "#59",
     "note": "Reproduced by D58 with a proxy renaming the next binlog: 'binlog.000001\\0.N' truncates binlog.000001."
    },
@@ -2624,7 +2530,6 @@
     "ours": [
      "PBT-084"
     ],
-    "manish": "",
     "hrvoje": "#69",
     "note": "Reproduced by D59 (position mode): a second FORMAT_DESCRIPTION appended. His GTID-mode mid-stream variant is not automated."
    },
@@ -2632,13 +2537,11 @@
     "ours": [
      "PBT-085"
     ],
-    "manish": "",
     "hrvoje": "#70",
     "note": "Reproduced by D60: the next fetch refuses the storage."
    },
    {
     "ours": [],
-    "manish": "",
     "hrvoje": "#83 (fixed, PBS-150)",
     "note": "EOF mid-transaction left fragments in rewrite mode. Guarded by D54 CutOffTransactionIsNotStoredMySQL (EOF packet / closed connection / half an event inside a transaction), which passes."
    },
@@ -2646,7 +2549,6 @@
     "ours": [
      "PBT-025"
     ],
-    "manish": "",
     "hrvoje": "#7",
     "note": "Both fixed upstream (PBS-29)."
    },
@@ -2655,7 +2557,6 @@
      "PBT-026",
      "PBT-038"
     ],
-    "manish": "",
     "hrvoje": "#15",
     "note": "Both fixed upstream (PBS-59). A sequence the fix does not cover (a non-consecutive binlog in GTID mode) is PBT-062."
    },
@@ -2663,42 +2564,44 @@
     "ours": [
      "PBT-034"
     ],
-    "manish": "",
     "hrvoje": "#20 (mostly fixed)",
     "note": "Position-based replicas fixed upstream (PBS-10), GTID auto-position by PBS-29 parts 2/3, TLS replicas by PBS-31. The open part of Hrvoje's ticket (GTID history validation) is our PBT-051 / PBT-052."
    },
    {
     "ours": [],
-    "manish": "",
     "hrvoje": "#2 (fixed in 3804c25)",
     "note": "Checkpoint settings ignored. Guarded by storage_property_test::StorageMatchesModel and EncryptedStorageMatchesModel (checkpoint_size drawn; the model expects a flush at every checkpoint) - pass."
    },
    {
     "ours": [],
-    "manish": "",
     "hrvoje": "#21 (fixed, PBS-42)",
     "note": "The listener ignored the requested binlog and position. Guarded by mysql_property_test::ListenerServesServerEventsMySQL (and its S3 / varied-events variants): a dump from any event of any stored binlog must equal the MySQL server's own dump from the same position - pass."
    },
    {
     "ours": [],
-    "manish": "",
     "hrvoje": "#27 (fixed, PBS-99)",
     "note": "No artificial ROTATE into a binlog without events. Guarded by the LiveClientsFollowPull*MySQL clients, which require the artificial ROTATE naming every binlog they move into, across pull restarts - pass in #33 (they belong to the PBT-043 family, which is still open through other properties)."
    },
    {
     "ours": [],
-    "manish": "",
     "hrvoje": "#33 (fixed in 9989a4a, PBS-59)",
     "note": "A purge that cannot delete every file. Guarded by mysql_property_test::InterruptedPurgeIsRecoveredMySQL (purge killed during its deletes) - passes; and storage_property_test::PurgeWithFailedDeleteIsRecovered (a delete failing during the purge; added 2026-11-17, first run pending)."
    },
    {
     "ours": [],
-    "manish": "",
     "hrvoje": "#19 (fixed, PBS-85)",
     "note": "Binlog data never synced to disk while its metadata is. Guarded by mysql_property_test::BinlogDataIsDurableBeforeItsMetadataMySQL (D61: traces fsync / rename via LD_PRELOAD; binlog metadata may be published only after the data it records is synced) - passes a whole run in #47."
    }
   ],
   "only_ours": [
+   {
+    "id": "PBT-001",
+    "note": "Also Manish's finding #2 (his static list is no longer compared)."
+   },
+   {
+    "id": "PBT-004",
+    "note": "Also Manish's finding #7 (his static list is no longer compared)."
+   },
    {
     "id": "PBT-009",
     "note": ""
@@ -2706,6 +2609,10 @@
    {
     "id": "PBT-010",
     "note": ""
+   },
+   {
+    "id": "PBT-012",
+    "note": "Also Manish's finding #11 (his static list is no longer compared)."
    },
    {
     "id": "PBT-013",
@@ -2722,6 +2629,10 @@
    {
     "id": "PBT-016",
     "note": "Related to Manish #10 (same composite_binlog_name rule) and Hrvoje #12 (NUL in a storage URI), but a different defect."
+   },
+   {
+    "id": "PBT-018",
+    "note": "Also Manish's finding #12 (his static list is no longer compared)."
    },
    {
     "id": "PBT-019",
@@ -2750,6 +2661,10 @@
    {
     "id": "PBT-028",
     "note": ""
+   },
+   {
+    "id": "PBT-029",
+    "note": "Also Manish's finding #10 (his static list is no longer compared)."
    },
    {
     "id": "PBT-030",
@@ -2782,88 +2697,6 @@
    {
     "id": "PBT-076",
     "note": "Found by our harness after the switch to rewrite mode (Jenkins #39)."
-   }
-  ],
-  "only_manish": [
-   {
-    "num": 9,
-    "title": "gtid_set::encode_to writes past a short buffer",
-    "severity": "Low–Medium",
-    "component": "gtids",
-    "summary": "encode_to() never checks the destination size. Debug builds abort on an assert; Release builds write past the end of the span. uuid::encode_to and tag::encode_to throw instead. No current caller passes a short buffer.",
-    "where": "src/binsrv/gtids/gtid_set.cpp, gtid_set::encode_to()"
-   },
-   {
-    "num": 13,
-    "title": "GTID_LOG body drops fields without immediate_server_version",
-    "severity": "Low",
-    "component": "events",
-    "summary": "The gtid_log_body constructor accepts original_server_version or commit_group_ticket without an immediate_server_version, but encode_to() silently drops them, so the parsed event differs from the created one.",
-    "where": "src/binsrv/events/gtid_log_body.cpp, constructor, calculate_encoded_size(), encode_to()"
-   },
-   {
-    "num": 14,
-    "title": "Removing an FDE checksum produces an unreadable event",
-    "severity": "Low",
-    "component": "events / rewriter",
-    "summary": "materialize(..., force_remove_checksum) strips the footer from a FORMAT_DESCRIPTION event too, while event_view always expects an FDE footer, so the result cannot be parsed. No current caller uses this mode on FDEs.",
-    "where": "src/binsrv/events/rewriter.cpp, prepare_generic_materialize_internal()"
-   },
-   {
-    "num": 15,
-    "title": "Server versions with components of 100+ encode wrongly",
-    "severity": "Low",
-    "component": "util",
-    "summary": "semantic_version accepts components up to 255, but get_encoded() uses major*10000 + minor*100 + patch, so \"8.2.100\" encodes as 80300 (8.3.0) and can cross a protocol threshold.",
-    "where": "src/util/semantic_version.cpp, string constructor; semantic_version.hpp, get_encoded()"
-   },
-   {
-    "num": 16,
-    "title": "Metadata with an empty hex value cannot be read back",
-    "severity": "Low",
-    "component": "util / metadata",
-    "summary": "binlog_file_metadata::str() writes an empty hex_value as \"\", but loading fails with \"unable to extract ...data_hex\", because hex_value operator>> cannot read an empty word.",
-    "where": "src/util/hex_value.cpp, operator>>"
-   },
-   {
-    "num": 17,
-    "title": "Failed hex_value assignment corrupts the value",
-    "severity": "Low",
-    "component": "util",
-    "summary": "Assigning a malformed even-length hex string throws, but the object was already resized and partly overwritten. No strong exception guarantee.",
-    "where": "src/util/hex_value.cpp, assign_internal()"
-   },
-   {
-    "num": 18,
-    "title": "flag_set default constructor leaves bits uninitialized",
-    "severity": "Low (latent)",
-    "component": "util",
-    "summary": "The bits_ member has no initializer, so a default-initialized flag_set holds garbage. Every current use is value-initialized, so the bug is latent.",
-    "where": "src/util/flag_set.hpp, default constructor and bits_"
-   },
-   {
-    "num": 19,
-    "title": "reader_context grammar comment says PREVIOUS_GTIDS is optional",
-    "severity": "Doc",
-    "component": "events",
-    "summary": "The state-machine comment marks PREVIOUS_GTIDS_LOG as optional, but the code requires it after a non-info-only FDE. Only the comment is wrong.",
-    "where": "src/binsrv/events/reader_context.hpp, grammar comment"
-   },
-   {
-    "num": 20,
-    "title": "Readable CRC prints as 000x1234",
-    "severity": "Cosmetic",
-    "component": "events",
-    "summary": "get_readable_crc_from_raw() combines showbase with setfill and setw, so the zero padding goes before the 0x prefix. Affects debug logs only.",
-    "where": "src/binsrv/events/footer_view.cpp, get_readable_crc_from_raw()"
-   },
-   {
-    "num": 21,
-    "title": "Printing a binlog name leaves the stream fill changed",
-    "severity": "Cosmetic",
-    "component": "events",
-    "summary": "operator<< for composite_binlog_name sets setfill('0') and never restores it, so later padded output on the same stream is zero-filled.",
-    "where": "src/binsrv/events/composite_binlog_name.cpp, operator<<"
    }
   ],
   "only_hrvoje": [

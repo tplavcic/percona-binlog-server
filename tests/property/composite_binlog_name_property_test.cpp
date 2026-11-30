@@ -31,6 +31,8 @@
 //    NUL.
 
 #include <cstdint>
+#include <iomanip>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
@@ -264,5 +266,31 @@ BOOST_AUTO_TEST_CASE(ConstructorRejectsLineBreaksAndNul) {
           [[maybe_unused]] const composite_binlog_name name{base, number};
         },
         "base name with a line break / NUL must be rejected");
+  });
+}
+
+// Manish's finding 21: operator<<(composite_binlog_name) sets the stream's
+// fill character to '0' for the sequence number and leaves it so: the
+// caller's later padded output uses zeros. Printing a name must leave the
+// stream's formatting state (fill, flags) as it was.
+BOOST_AUTO_TEST_CASE(PrintingNameKeepsStreamFormat) {
+  pbt::check([](hegel::TestCase &tc) {
+    const auto base{tc.draw("base", base_names())};
+    const auto number{tc.draw("sequence_number", sequence_numbers())};
+    const auto fill{tc.draw("fill", gs::sampled_from<char>({' ', '*', '#', '_'}))};
+    const composite_binlog_name name{base, number};
+    std::ostringstream output;
+    output.fill(fill);
+    output << std::left;
+    const auto flags_before{output.flags()};
+    output << name;
+    pbt::require(output.fill() == fill,
+                 std::string{"printing a binlog name changed the stream's fill character from '"} +
+                     fill + "' to '" + output.fill() + "'");
+    pbt::require(output.flags() == flags_before,
+                 "printing a binlog name changed the stream's format flags");
+    output << std::setw(4) << 7;
+    pbt::require(output.str().ends_with(std::string{"7"} + std::string(3U, fill)),
+                 "padded output after a binlog name: '" + output.str() + "'");
   });
 }

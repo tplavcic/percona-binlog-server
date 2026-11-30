@@ -250,6 +250,15 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D59 | `ReannouncedBinlogGetsNoSecondPreambleMySQL`: the same, the next binlog renamed to the current one (Hrvoje's ticket 69, Medium) | ✅ (PBT-084) |
 | D60 | `LowerBinlogSequenceKeepsStorageOpenMySQL`: the same for a storage that starts after the source purged its first binlogs, the next binlog renamed to 'binlog.000002' (Hrvoje's ticket 70, Low) | ✅ (PBT-085) |
 | D61 | `BinlogDataIsDurableBeforeItsMetadataMySQL`: fetch (1 - 3 rounds) or pull (1 - 3 workloads, then SIGTERM), both modes, any checkpoint setting, file storage, binlog_server with the LD_PRELOAD library `pbt_fsync_trace` (`tests/property/common/fsync_trace.cpp`, built without sanitizers; ASan gets `verify_asan_link_order=0`), which records every fsync (file, size) and rename (target, the "size" its JSON records) in order: no binlog metadata file is renamed into place recording more bytes than its binlog's data has been synced (what a power loss would otherwise leave: a binlog shorter than its metadata). Guards Hrvoje's ticket 19 (PBS-85, fixed upstream in 2b18690) | ✅ |
+| D62 | `gtid_set_property_test::EncodeToShortBufferIsRefused`: encode_to() into a span shorter than calculate_encoded_size() (inside a sentinel-filled buffer) throws and writes nothing behind the span (Manish's finding 9) | ✅ (PBT-086) |
+| D63 | `event_property_test::GtidLogBodyFieldsSurviveEncoding`: a gtid_log body constructed with any combination of the optional tail fields equals the body parsed back from its encoding (Manish's finding 13) | ✅ (PBT-087) |
+| D64 | `rewriter_property_test::MaterializedFormatDescriptionKeepsItsFooter`: materialize() in any mode keeps a FORMAT_DESCRIPTION event's footer and the result parses as the original (Manish's finding 14) | ✅ (PBT-088) |
+| D65 | `util_property_test::SemanticVersionSurvivesEncoding`: a parsed server version (components 0 - 255) survives get_encoded() or is refused (Manish's finding 15) | ✅ (PBT-089) |
+| D66 | `util_property_test::HexValueStreamRoundTrip`: every hex_value, the empty one included, reads back from its stream form (Manish's finding 16) | ✅ (PBT-090) |
+| D67 | `util_property_test::FailedHexValueAssignmentKeepsValue`: a failed assign() of a malformed even-length hex string leaves the value unchanged (Manish's finding 17) | ✅ (PBT-091) |
+| D68 | `util_property_test::DefaultFlagSetIsEmpty`: default-initializing a flag_set in storage filled with a drawn byte zeroes its bits (Manish's finding 18) | ✅ (PBT-092) |
+| D69 | `event_property_test::ReadableCrcIsZeroPaddedHex`: get_readable_crc_from_raw() is "0x" and 8 hex digits (Manish's finding 20) | ✅ (PBT-093) |
+| D70 | `composite_binlog_name_property_test::PrintingNameKeepsStreamFormat`: printing a binlog name leaves the stream's fill and flags as they were (Manish's finding 21) | ✅ (PBT-094) |
 | D9 | `PurgeOnServerMySQL`: `PURGE BINARY LOGS TO` before / after the storage got the binlogs; fetch succeeds exactly when the server still has what the storage needs (position: its newest binlog; GTID: gtid_purged covered; empty storage), else exits 1 leaving the storage unchanged | ✅ |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
@@ -281,9 +290,9 @@ there is authoritative):
 | Severity | Issues |
 |---|---|
 | high | PBT-015, PBT-022, PBT-040, PBT-058, PBT-060, PBT-065, PBT-066, PBT-067, PBT-069, PBT-073, PBT-074, PBT-075, PBT-077, PBT-079, PBT-080, PBT-081, PBT-082, PBT-083 |
-| medium | PBT-001, PBT-002, PBT-004, PBT-012, PBT-013, PBT-016, PBT-019, PBT-029, PBT-030, PBT-031, PBT-032, PBT-033, PBT-035, PBT-036, PBT-037, PBT-041, PBT-042, PBT-045, PBT-048, PBT-050, PBT-052, PBT-054, PBT-055, PBT-056, PBT-057, PBT-061, PBT-062, PBT-068, PBT-070, PBT-071, PBT-072, PBT-076, PBT-078, PBT-084 |
+| medium | PBT-001, PBT-002, PBT-004, PBT-012, PBT-013, PBT-016, PBT-019, PBT-029, PBT-030, PBT-031, PBT-032, PBT-033, PBT-035, PBT-036, PBT-037, PBT-041, PBT-042, PBT-045, PBT-048, PBT-050, PBT-052, PBT-054, PBT-055, PBT-056, PBT-057, PBT-061, PBT-062, PBT-068, PBT-070, PBT-071, PBT-072, PBT-076, PBT-078, PBT-084, PBT-086 |
 | fixed | PBT-043 (obsolete since 4717df9, PBS-80 / PBS-98), PBT-039 (upstream PBS-150, 0e45db5), PBT-051 (upstream PBS-120, 1659166), PBT-034 (upstream PBS-10), PBT-026 and PBT-038 (upstream PBS-59), PBT-025 (upstream PBS-29), PBT-024 (upstream PBS-29 part 3, 2d7dc80), PBT-046 and PBT-047 (upstream PBS-31 part 3, 6b0960f), PBT-017 and PBT-044 (upstream PBS-68 / PBS-112, dd136e5) |
-| low | PBT-003, PBT-005, PBT-006, PBT-007, PBT-008, PBT-009, PBT-010, PBT-011, PBT-014, PBT-018, PBT-020, PBT-021, PBT-023, PBT-027, PBT-028, PBT-049, PBT-053, PBT-059, PBT-063, PBT-064, PBT-085 |
+| low | PBT-003, PBT-005, PBT-006, PBT-007, PBT-008, PBT-009, PBT-010, PBT-011, PBT-014, PBT-018, PBT-020, PBT-021, PBT-023, PBT-027, PBT-028, PBT-049, PBT-053, PBT-059, PBT-063, PBT-064, PBT-085, PBT-087, PBT-088, PBT-089, PBT-090, PBT-091, PBT-092, PBT-093, PBT-094 |
 
 ### GTID sets (prototype run)
 
@@ -945,6 +954,10 @@ Upstream 4717df9 (PBS-80, PBS-98) makes `<replication.rewrite>` mandatory in gti
 - No upstream change since 0e45db5; the run verifies pbt-init-tomislav 5ac89b9 (the D61 premise fix and the automation scripts).
 - Same failing set as #46; messages that changed are other counterexamples of the same rows. Worth noting: PBT-022 (`CollectorRewriteFlowIsAccepted`) now fails on a gtid_tagged_log event ("invalid serializable_field_size") instead of a gtid_log one; PBT-040 (`SecondWriterKeepsStorageConsistentMySQL`) as "stored rw.000001: binlog magic" instead of a failing fetch; PBT-053 (`ConcurrentFirstLoadsAgreeOnInstanceId`) as "cannot open path for fsync" instead of a failed rename.
 - Bookkeeping: the "First run pending." notes of PBT-065 - PBT-068 (and the plan's "first run pending" marks of PBT-062 - PBT-068) were stale; they are replaced with the counterexamples of #47.
+
+### Manish's findings automated and his list retired (2026-11-30)
+
+D62 - D70 cover the nine of Manish's ten remaining findings that code can check (finding 19 is a wrong comment in reader_context.hpp). Each is a unit-level property of src/util, src/binsrv/gtids or src/binsrv/events, with a known_bugs row PBT-086 - PBT-094 marked "First run pending.": the code still has every defect. New executable `util_property_test` (binsrv::lib_util). His static PDF list is no longer compared on the dashboard: the issues that matched only his findings (PBT-001, 004, 012, 018, 029) are listed as found only by us, with a note naming his finding.
 
 ## 6. Open questions
 

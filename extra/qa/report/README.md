@@ -4,7 +4,7 @@ The dashboard ("PBS Property Test Findings", a claude.ai artifact) is
 `template.html` with `report_data.json` inserted. `report_data.json` is the
 state: the issues with their analyses and the failures of the latest run,
 the run's totals, the notes of the run ("New in this run") and the
-comparison with Hrvoje's tickets and Manish's findings.
+comparison with Hrvoje's tickets.
 
 After a Jenkins run of "PBS property based tests" (master ps80), with its
 `results/summary.md` and `results/run_info.json`:

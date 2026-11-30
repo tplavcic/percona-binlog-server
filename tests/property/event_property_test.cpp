@@ -40,6 +40,8 @@
 #include <exception>
 #include <iterator>
 #include <optional>
+#include <span>
+#include <string_view>
 #include <ostream>
 #include <string>
 #include <vector>
@@ -66,6 +68,8 @@
 #include "binsrv/events/composite_binlog_name.hpp"
 #include "binsrv/events/event.hpp"
 #include "binsrv/events/event_view.hpp"
+#include "binsrv/events/footer_view.hpp"
+#include "binsrv/events/gtid_log_body.hpp"
 #include "binsrv/events/gtid_log_flag_type.hpp"
 #include "binsrv/events/gtid_log_post_header.hpp"
 #include "binsrv/events/protocol_traits_fwd.hpp"
@@ -895,5 +899,87 @@ BOOST_AUTO_TEST_CASE(GtidTaggedLogSkipsUnknownTrailingFields) {
           std::string{"event with an unknown ignorable field rejected: "} +
           e.what());
     }
+  });
+}
+
+// Manish's finding 13: the gtid_log_body constructor takes the optional
+// tail fields independently (original server version, commit group ticket
+// without an immediate server version), but MySQL's layout - and
+// encode_to() - carries them only after the immediate server version.
+// Whatever the constructor accepts must survive encoding: the body parsed
+// back from its encoding equals the constructed one.
+BOOST_AUTO_TEST_CASE(GtidLogBodyFieldsSurviveEncoding) {
+  pbt::check([](hegel::TestCase &tc) {
+    const auto versions{gs::sampled_from<std::string>({"8.0.43", "8.4.8", "9.1.0"})};
+    const auto optional_version{[&](const std::string &name) -> std::optional<std::string> {
+      if (tc.draw(name + "_present", gs::booleans())) {
+        return tc.draw(name, versions);
+      }
+      return std::nullopt;
+    }};
+    const auto immediate_us{tc.draw("immediate_commit_us", microseconds())};
+    std::optional<std::uint64_t> original_us;
+    if (tc.draw("original_commit_present", gs::booleans())) {
+      original_us = tc.draw("original_commit_us", microseconds());
+    }
+    const auto length{tc.draw("transaction_length", gs::integers<std::uint64_t>(
+                                                        {.max_value = 1ULL << 40U}))};
+    const auto immediate_version{optional_version("immediate_server_version")};
+    const auto original_version{optional_version("original_server_version")};
+    std::optional<std::uint64_t> ticket;
+    if (tc.draw("commit_group_ticket_present", gs::booleans())) {
+      ticket = tc.draw("commit_group_ticket", gs::integers<std::uint64_t>({.min_value = 1U}));
+    }
+    const ev::gtid_log_body body{util::microseconds_to_high_resolution_time_point(immediate_us),
+                                 to_time_point(original_us),
+                                 length,
+                                 to_version(immediate_version),
+                                 to_version(original_version),
+                                 ticket};
+    bytes encoded(body.calculate_encoded_size() + 64U);
+    util::byte_span destination{
+        std::as_writable_bytes(std::span{encoded.data(), body.calculate_encoded_size()})};
+    body.encode_to(destination);
+    encoded.resize(body.calculate_encoded_size());
+    std::optional<ev::gtid_log_body> parsed;
+    try {
+      parsed.emplace(cspan(encoded));
+    } catch (const std::exception &e) {
+      pbt::fail(std::string{"the encoding of a constructed gtid_log body cannot be parsed: "} +
+                e.what());
+    }
+    const auto describe{[](const ev::gtid_log_body &value) {
+      return "immediate server version " +
+             (value.has_immediate_server_version()
+                  ? std::to_string(value.get_immediate_server_version_raw())
+                  : std::string{"-"}) +
+             ", original server version " +
+             (value.has_original_server_version()
+                  ? std::to_string(value.get_original_server_version_raw())
+                  : std::string{"-"}) +
+             ", commit group ticket " +
+             (value.has_commit_group_ticket() ? std::to_string(value.get_commit_group_ticket_raw())
+                                              : std::string{"-"});
+    }};
+    pbt::require(*parsed == body, "gtid_log body changed by encode + parse: constructed with " +
+                                      describe(body) + ", parsed back with " + describe(*parsed));
+  });
+}
+
+// Manish's finding 20: get_readable_crc_from_raw() combines showbase with
+// setfill('0') / setw(8), so the zero padding goes before the "0x"
+// prefix ("000x1234"). The readable CRC is "0x" and 8 hex digits.
+BOOST_AUTO_TEST_CASE(ReadableCrcIsZeroPaddedHex) {
+  pbt::check([](hegel::TestCase &tc) {
+    const auto crc{tc.draw("crc", gs::one_of<std::uint32_t>(
+                                      {gs::integers<std::uint32_t>({.max_value = 0xFFFFU}),
+                                       gs::integers<std::uint32_t>()}))};
+    static constexpr std::string_view digits{"0123456789abcdef"};
+    std::string expected{"0x"};
+    for (int shift{28}; shift >= 0; shift -= 4) {
+      expected += digits[(crc >> static_cast<unsigned>(shift)) & 0xFU];
+    }
+    pbt::require_equal(ev::footer_view_base::get_readable_crc_from_raw(crc), expected,
+                       "readable CRC of " + std::to_string(crc));
   });
 }

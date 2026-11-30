@@ -639,3 +639,42 @@ BOOST_AUTO_TEST_CASE(CollectorRewriteFlowIsAccepted) {
       },
       {.test_cases = 2000U});
 }
+
+// Manish's finding 14: materialize(..., force_remove_checksum) strips the
+// footer from a FORMAT_DESCRIPTION event too, but a FORMAT_DESCRIPTION
+// event always carries one (event_view always expects it, MySQL writes the
+// checksum_algorithm byte and the CRC32 even with checksums off), so the
+// result cannot be parsed. Whatever mode is asked for, the materialized
+// FORMAT_DESCRIPTION event keeps its footer and parses as the original.
+// (When this is fixed, the oracle of MaterializeChangesOnlyTheFooter must
+// keep the FORMAT_DESCRIPTION footer too.)
+BOOST_AUTO_TEST_CASE(MaterializedFormatDescriptionKeepsItsFooter) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        const auto gen{draw_stream(tc)};
+        const auto index{pick(tc, gen, {ek::format_description})};
+        const auto mode{tc.draw("mode", materialization_types())};
+        const auto view{view_of(gen, index)};
+        ev::event_storage buffer;
+        const ev::event_view result{ev::rewriter::materialize(view, buffer, mode)};
+        const auto materialized{es::to_bytes(result.get_portion())};
+        pbt::require(result.has_footer(),
+                     "materialized FORMAT_DESCRIPTION event lost its footer (" +
+                         std::to_string(gen.stream.events[index].size()) + " -> " +
+                         std::to_string(materialized.size()) + " bytes)");
+        auto context{gen.spec.make_context()};
+        for (std::size_t i{0U}; i < index; ++i) {
+          std::ignore = process(context, gen.stream.events[i]);
+        }
+        try {
+          const ev::event_view reparsed{context, es::cspan(materialized)};
+          pbt::require_equal(es::hex(es::to_bytes(reparsed.get_portion())),
+                             es::hex(gen.stream.events[index]),
+                             "materialized FORMAT_DESCRIPTION event");
+        } catch (const std::exception &e) {
+          pbt::fail(std::string{"materialized FORMAT_DESCRIPTION event cannot be parsed: "} +
+                    e.what());
+        }
+      },
+      {.test_cases = 500U});
+}

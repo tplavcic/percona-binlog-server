@@ -117,7 +117,7 @@ footer { color: var(--muted); font-size: .82rem; max-width: 80ch }
 .pairs a { color: var(--accent); font-family: var(--font-mono); font-size: .82rem }
 .pair { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; background: var(--surface) }
 @media (max-width: 720px) { .cmp-row { grid-template-columns: 72px minmax(0, 1fr) } .cmp-row .sevcell { grid-column: 2 } .cmp-row .t { grid-column: 1 / -1 } }
-.xrow { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, .9fr) minmax(0, 2.4fr); gap: 4px 14px; padding: 10px 16px; align-items: start; font-size: .88rem }
+.xrow { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .9fr) minmax(0, 2.4fr); gap: 4px 14px; padding: 10px 16px; align-items: start; font-size: .88rem }
 .xrow + .xrow { border-top: 1px solid var(--line) }
 .xrow.head { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; background: var(--sunken) }
 .xrow .ids { display: flex; flex-wrap: wrap; gap: 4px 8px; font-family: var(--font-mono); font-size: .82rem; font-weight: 600 }
@@ -168,7 +168,7 @@ footer { color: var(--muted); font-size: .82rem; max-width: 80ch }
   </section>
 
   <section class="cmp" id="cmp" hidden aria-labelledby="cmp-h">
-    <h2 id="cmp-h">Cross findings with Manish and Hrvoje</h2>
+    <h2 id="cmp-h">Cross findings with Hrvoje</h2>
     <p class="lede" id="cmp-lede"></p>
     <div class="cmp-list" id="cmp-cross"></div>
   </section>
@@ -177,12 +177,6 @@ footer { color: var(--muted); font-size: .82rem; max-width: 80ch }
     <h2 id="cmp-ours-h">Found only by us</h2>
     <p class="lede" id="cmp-ours-lede"></p>
     <div class="cmp-list" id="cmp-ours-list"></div>
-  </section>
-
-  <section class="cmp" id="cmp-manish" hidden aria-labelledby="cmp-manish-h">
-    <h2 id="cmp-manish-h">Only in Manish's PDF</h2>
-    <p class="lede" id="cmp-manish-lede"></p>
-    <div class="cmp-list" id="cmp-manish-list"></div>
   </section>
 
   <section class="cmp" id="cmp-hrvoje" hidden aria-labelledby="cmp-hrvoje-h">
@@ -355,19 +349,17 @@ footer { color: var(--muted); font-size: .82rem; max-width: 80ch }
   const cmp = data.comparison;
   if (cmp) {
     const link = id => `<a href="#${esc(id)}" data-jump="${esc(id)}">${esc(id)}</a>`;
-    const M = cmp.sources.manish, H = cmp.sources.hrvoje;
-    const inBoth = cmp.cross.filter(r => r.manish && r.hrvoje).length;
+    const H = cmp.sources.hrvoje;
     document.getElementById('cmp-lede').textContent =
-      `Compared with ${M.name} ("${M.title}", ${M.date}, ${M.version}, ${M.count} findings) and ${H.name} ("${H.title}", ${H.date}, ${H.version}, ${H.count} tickets: ${H.status}). ${M.excluded} ` +
-      `${cmp.cross.filter(r => r.ours.length).length} of our issues or groups of issues match a finding of theirs; ${inBoth} of them are in both lists. ` +
+      `Compared with ${H.name} ("${H.title}", ${H.date}, ${H.version}, ${H.count} tickets: ${H.status}). ` +
+      `${cmp.cross.filter(r => r.ours.length).length} of our issues or groups of issues match a ticket of his. ` +
       (cmp.cross.some(r => !r.ours.length) ? `${cmp.cross.filter(r => !r.ours.length).length} more of their tickets were fixed before our properties could find them and are guarded by passing properties ("guarded"). ` : '') +
       `Click an ID to open our write-up.`;
     const src = v => v ? `<span class="src">${esc(v)}</span>` : '<span class="src none">—</span>';
     document.getElementById('cmp-cross').innerHTML =
-      `<div class="xrow head"><span>Ours</span><span>Manish</span><span>Hrvoje</span><span>Note</span></div>` +
+      `<div class="xrow head"><span>Ours</span><span>Hrvoje</span><span>Note</span></div>` +
       cmp.cross.map(r => `<div class="xrow">
         <span class="ids">${r.ours.length ? r.ours.map(link).join('') : '<span class="src none">guarded (passes)</span>'}</span>
-        <span><span class="lbl">Manish</span>${src(r.manish)}</span>
         <span><span class="lbl">Hrvoje</span>${src(r.hrvoje)}</span>
         <span class="sub">${esc(r.note || (issues.find(i => i.id === r.ours[0]) || {}).title || '')}</span>
       </div>`).join('');
@@ -376,7 +368,7 @@ footer { color: var(--muted); font-size: .82rem; max-width: 80ch }
       .sort((a, b) => (sevRank[a.severity] - sevRank[b.severity]) || a.id.localeCompare(b.id));
     const cnt = s => ours.filter(i => i.severity === s).length;
     document.getElementById('cmp-ours-lede').textContent =
-      `${ours.length} open issues are in neither list: ${cnt('high')} high, ${cnt('medium')} medium, ${cnt('low')} low. Most come from storage, configuration and MySQL system-level properties, or from codec and cipher contracts neither list covers.`;
+      `${ours.length} open issues match none of Hrvoje's tickets: ${cnt('high')} high, ${cnt('medium')} medium, ${cnt('low')} low. Most come from storage, configuration and MySQL system-level properties, or from codec and cipher contracts neither list covers.`;
     document.getElementById('cmp-ours-list').innerHTML = ours.map(i => `
       <div class="cmp-row">
         <span class="id">${link(i.id)}</span>
@@ -384,14 +376,6 @@ footer { color: var(--muted); font-size: .82rem; max-width: 80ch }
         <span class="t"><span>${esc(i.title)}</span><span class="sub">${esc(i.component)}</span>${i.note ? `<span class="rel">${esc(i.note)}</span>` : ''}</span>
       </div>`).join('');
     const sevOf = s => /high/i.test(s) ? 'high' : /medium/i.test(s) ? 'medium' : /low/i.test(s) ? 'low' : 'other';
-    document.getElementById('cmp-manish-lede').textContent =
-      `${cmp.only_manish.length} PDF findings match nothing in our list or Hrvoje's. Severity, component and location are as the PDF gives them (0.4 source). By the PDF's own assessment none affects current production paths: they are API-contract, latent, documentation or cosmetic issues in code our properties do not exercise.`;
-    document.getElementById('cmp-manish-list').innerHTML = cmp.only_manish.map(p => `
-      <div class="cmp-row">
-        <span class="id">PDF #${p.num}</span>
-        <span class="sevcell"><span class="sev ${sevOf(p.severity)}">${esc(p.severity)}</span></span>
-        <span class="t"><span>${esc(p.title)}</span><span class="sub">${esc(p.summary)}</span><span class="sub"><code>${esc(p.where)}</code> · ${esc(p.component)}</span></span>
-      </div>`).join('');
     const openH = cmp.only_hrvoje.filter(h => h.status === 'open' || h.status === 'partly fixed');
     document.getElementById('cmp-hrvoje-lede').textContent =
       `${cmp.only_hrvoje.length} of Hrvoje's tickets neither match an issue of ours nor are guarded by one of our properties, ${openH.length} of them still open. Priority and status are as his page gives them. The note says why our properties did not find it.`;
@@ -401,7 +385,7 @@ footer { color: var(--muted); font-size: .82rem; max-width: 80ch }
         <span class="sevcell"><span class="sev ${sevOf(h.severity)}">${esc(h.severity)}</span></span>
         <span class="t"><span>${esc(h.title)} <span class="status">${esc(h.status)}</span></span><span class="sub">${esc(h.component)}</span>${h.note ? `<span class="sub">${esc(h.note)}</span>` : ''}</span>
       </div>`).join('');
-    ['cmp', 'cmp-ours', 'cmp-manish', 'cmp-hrvoje'].forEach(id => document.getElementById(id).hidden = false);
+    ['cmp', 'cmp-ours', 'cmp-hrvoje'].forEach(id => document.getElementById(id).hidden = false);
     document.querySelector('.wrap').addEventListener('click', e => {
       const a = e.target.closest('a[data-jump]');
       if (a && location.hash === '#' + a.dataset.jump) { e.preventDefault(); openFromHash(); }

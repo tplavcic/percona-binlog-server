@@ -42,12 +42,11 @@ changes.json (every key optional):
   "notes":           [{"test", "verdict", "detail"}]  "New in this run"
                      (replaces the previous run's notes)
   "cross_add":       [{"after": "PBT-082" or null, "rows": [{"ours": [...],
-                       "manish": "", "hrvoje": "#59", "note": ""}]}]
+                       "hrvoje": "#59", "note": ""}]}]
   "cross_updates":   [{"hrvoje": "#19", "fields": {...}}]
   "only_hrvoje_remove": [59, 69]
   "only_hrvoje_updates": {"19": {"note": "..."}}
-  "only_manish_remove": [9]
-  "sources":         {"hrvoje": {...}, "manish": {...}}  comparison sources
+  "sources":         {"hrvoje": {...}}  comparison sources
 
 Then it checks the result: every known failure is attached to an issue,
 totals add up. Exit code 0 on success.
@@ -238,8 +237,6 @@ def main() -> int:
         for ticket in comparison["only_hrvoje"]:
             if str(ticket["num"]) == str(number):
                 ticket.update(fields)
-    removed = set(changes.get("only_manish_remove", []))
-    comparison["only_manish"] = [m for m in comparison["only_manish"] if m.get("num") not in removed]
     matched = {issue_id for row in comparison["cross"] for issue_id in row["ours"]}
     notes = {entry["id"]: entry["note"] for entry in comparison["only_ours"]}
     comparison["only_ours"] = [{"id": issue["id"], "note": notes.get(issue["id"], "")}

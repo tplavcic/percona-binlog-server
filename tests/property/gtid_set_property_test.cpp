@@ -32,6 +32,7 @@
 #include <cstdint>
 #include <iterator>
 #include <sstream>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -1067,4 +1068,38 @@ BOOST_AUTO_TEST_CASE(ScaleProbeLargeSet) {
                                     std::to_string(2ULL * interval_count));
   BOOST_CHECK((copy - value).str().size() > 0U);
   BOOST_CHECK((value - value).is_empty());
+}
+
+// Manish's finding 9: gtid_set::encode_to() never checks the destination
+// size (uuid / tag encode_to() throw on a short span, the integers are
+// written behind an assert only). Into a span shorter than
+// calculate_encoded_size() it must throw and write nothing outside the
+// span. The span is the front of a larger buffer of sentinel bytes, so an
+// overrun shows as changed sentinels instead of a sanitizer abort.
+BOOST_AUTO_TEST_CASE(EncodeToShortBufferIsRefused) {
+  pbt::check([](hegel::TestCase &tc) {
+    const auto spec{tc.draw("spec", model::element_lists())};
+    const auto value{to_sut(spec)};
+    const auto size{value.calculate_encoded_size()};
+    const auto length{tc.draw("length", gs::integers<std::size_t>(
+                                            {.min_value = 0U, .max_value = size - 1U}))};
+    static constexpr std::size_t guard{64U};
+    static constexpr std::byte sentinel{0xA5U};
+    std::vector<std::byte> buffer(size + guard, sentinel);
+    util::byte_span destination{std::span{buffer}.first(length)};
+    bool threw{false};
+    try {
+      value.encode_to(destination);
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    const auto overrun{std::ranges::count_if(std::span{buffer}.subspan(length),
+                                             [](std::byte b) { return b != sentinel; })};
+    pbt::require(overrun == 0,
+                 "encode_to() into " + std::to_string(length) + " of " + std::to_string(size) +
+                     " needed bytes wrote " + std::to_string(overrun) +
+                     " byte(s) behind the destination span");
+    pbt::require(threw, "encode_to() into " + std::to_string(length) + " of " +
+                            std::to_string(size) + " needed bytes did not throw");
+  });
 }
