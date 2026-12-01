@@ -141,6 +141,13 @@ pbs_add_property_test(util_property_test
   LIBRARIES binsrv::lib_util
 )
 
+# D73: the listener's handshake statement patterns as network_service.cpp
+# compiles them (Boost.Regex since upstream dd29e75)
+pbs_add_property_test(handshake_pattern_property_test
+  SOURCES handshake_pattern_property_test.cpp
+  LIBRARIES Boost::regex
+)
+
 pbs_add_property_test(composite_binlog_name_property_test
   SOURCES composite_binlog_name_property_test.cpp
   LIBRARIES binsrv::lib_events binsrv::lib_util

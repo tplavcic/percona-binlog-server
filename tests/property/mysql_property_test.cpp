@@ -6287,6 +6287,8 @@ struct dump_options {
   // the listener's account; the MySQL server's own one for a dump from it
   std::string user{"replica"};
   std::string password{"replica-password"};
+  // sent before SET @source_heartbeat_period (D72)
+  std::string heartbeat_statement_prefix;
 };
 
 struct timed_event {
@@ -6368,7 +6370,8 @@ dump_outcome run_dump(const dump_options &options) {
   std::vector<std::string> statements{
       "SET @source_binlog_checksum = 'CRC32', @master_binlog_checksum = 'CRC32'"};
   if (options.heartbeat_period_ns != 0U) {
-    statements.push_back("SET @source_heartbeat_period = " +
+    statements.push_back(options.heartbeat_statement_prefix +
+                         "SET @source_heartbeat_period = " +
                          std::to_string(options.heartbeat_period_ns));
   }
   for (const auto &statement : statements) {
@@ -6929,6 +6932,119 @@ BOOST_AUTO_TEST_CASE(HeartbeatVersionFollowsDumpFlagMySQL) {
           }
         }
         pbt::require(count != 0U, "no heartbeat in 1000 ms idle with a 200 ms period");
+      },
+      {.test_cases = 6U, .slow = true});
+}
+
+// D71: Hrvoje's ticket 75 (PBS-155): a client that asked for a heartbeat
+// period below 1 ms (SET @source_heartbeat_period = 1 - 999999 ns) got - and
+// pull logged - a heartbeat every few microseconds on an idle blocking dump.
+// Since upstream 6ce888c a period below 1 ms means no heartbeats, like 0. A
+// caught-up blocking dump with such a period gets no heartbeat in 2000 ms
+// idle, the dump is served and pull keeps running.
+BOOST_AUTO_TEST_CASE(SubMillisecondHeartbeatPeriodSendsNoHeartbeatsMySQL) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        server_session server;
+        start_case(tc, server);
+        const auto options{draw_options(tc)};
+        pbt::note(tc, "binlog_server: " + describe(options));
+        const auto storage{make_storage(options)};
+        apply_all(tc, server.sql, {operation{.kind = op_kind::insert_rows, .count = 1}});
+        fetch(tc, *storage);
+        const auto events{stored_events_of(tc, *storage)};
+        const auto period_ns{tc.draw(
+            "heartbeat_period_ns",
+            gs::one_of<std::uint64_t>(
+                {gs::sampled_from<std::uint64_t>({1U, 2U, 1000U, 999999U}),
+                 gs::integers<std::uint64_t>({.min_value = 1U, .max_value = 999999U})}))};
+        const auto &newest{events.back()};
+        pbt::note(tc, "blocking dump from the end of " + newest.file + ", heartbeat period " +
+                          std::to_string(period_ns) + " ns, idle for 2000 ms");
+        pull_process pull{tc, *storage};
+        pull.wait_until_listening();
+        const auto outcome{run_dump({.port = listener_port(),
+                                     .file = newest.file,
+                                     .position = newest.offset + newest.bytes.size(),
+                                     .blocking = true,
+                                     .heartbeat_period_ns = period_ns,
+                                     .heartbeat_v2 = true,
+                                     .idle_window = std::chrono::milliseconds{2000}})};
+        pull.require_running();
+        pull.stop();
+        pbt::require(outcome.error.empty(), "the dump failed: " + outcome.error);
+        std::size_t count{0U};
+        for (const auto &event : outcome.events) {
+          if (is_heartbeat(event.bytes)) {
+            ++count;
+          }
+        }
+        pbt::note(tc, std::to_string(count) + " heartbeat(s)");
+        pbt::require(count == 0U, std::to_string(count) + " heartbeat(s) in 2000 ms idle with a " +
+                                      std::to_string(period_ns) +
+                                      " ns heartbeat period (below 1 ms: none expected)");
+      },
+      {.test_cases = 8U, .slow = true});
+}
+
+// D72: since upstream dd29e75 (PBS-140) the handshake patterns tolerate
+// whitespace before SET, as MySQL's lexer does. A client whose
+// SET @source_heartbeat_period statement starts with 1 - 6 spaces / tabs /
+// line feeds / carriage returns gets OK and heartbeats on an idle blocking
+// dump as without the whitespace: 250 ms period, 2000 ms idle, at least 3
+// heartbeats, never two within 200 ms (80 % of the period).
+BOOST_AUTO_TEST_CASE(LeadingWhitespaceHeartbeatRequestIsHonouredMySQL) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        server_session server;
+        start_case(tc, server);
+        const auto options{draw_options(tc)};
+        pbt::note(tc, "binlog_server: " + describe(options));
+        const auto storage{make_storage(options)};
+        apply_all(tc, server.sql, {operation{.kind = op_kind::insert_rows, .count = 1}});
+        fetch(tc, *storage);
+        const auto events{stored_events_of(tc, *storage)};
+        const auto chars{tc.draw("prefix", gs::vectors(gs::sampled_from<char>({' ', '\t', '\n', '\r'}),
+                                                       {.min_size = 1U, .max_size = 6U}))};
+        const std::string prefix{chars.begin(), chars.end()};
+        std::string shown;
+        for (const char c : prefix) {
+          shown += c == ' ' ? "' '" : c == '\t' ? "\\t" : c == '\n' ? "\\n" : "\\r";
+        }
+        const auto &newest{events.back()};
+        pbt::note(tc, "blocking dump from the end of " + newest.file +
+                          ", SET @source_heartbeat_period = 250000000 after " + shown +
+                          ", idle for 2000 ms");
+        pull_process pull{tc, *storage};
+        pull.wait_until_listening();
+        const auto outcome{run_dump({.port = listener_port(),
+                                     .file = newest.file,
+                                     .position = newest.offset + newest.bytes.size(),
+                                     .blocking = true,
+                                     .heartbeat_period_ns = 250000000U,
+                                     .heartbeat_v2 = true,
+                                     .idle_window = std::chrono::milliseconds{2000},
+                                     .heartbeat_statement_prefix = prefix})};
+        pull.require_running();
+        pull.stop();
+        pbt::require(outcome.error.empty(), "the dump failed: " + outcome.error);
+        std::vector<std::int64_t> at;
+        for (const auto &event : outcome.events) {
+          if (is_heartbeat(event.bytes)) {
+            const auto content{decode_heartbeat(event.bytes)};
+            pbt::require(content.problem.empty(), "malformed heartbeat: " + content.problem);
+            at.push_back(event.at_ms);
+          }
+        }
+        pbt::note(tc, std::to_string(at.size()) + " heartbeat(s)");
+        pbt::require(at.size() >= 3U, std::to_string(at.size()) +
+                                          " heartbeat(s) in 2000 ms idle with a 250 ms period "
+                                          "requested after leading whitespace");
+        for (std::size_t i{1U}; i < at.size(); ++i) {
+          pbt::require(at[i] - at[i - 1U] >= 200, "two heartbeats " +
+                                                      std::to_string(at[i] - at[i - 1U]) +
+                                                      " ms apart with a 250 ms period");
+        }
       },
       {.test_cases = 6U, .slow = true});
 }
