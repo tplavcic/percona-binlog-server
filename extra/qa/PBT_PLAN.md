@@ -235,7 +235,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D44 | `storage_property_test::StorageFilesAreNotWorldAccessible`: umask 000 / 002 / 022 / 027, a storage (plain or encrypted) with 1 - 3 binlogs: no storage object has permissions for others or group write (Hrvoje's ticket 56, Medium) | ✅ (PBT-070) |
 | D45 | `storage_property_test::StorageNeverWritesThroughSymlinks`: an open storage with 1 - 2 binlogs; symlinks to files outside the storage planted as the next binlog / its `.json.tmp` / `binlog.index.tmp`; the next binlog written: refused, or written without changing any target and without symlinks left as `binlog.index` or the new binlog's files (Hrvoje's ticket 57, Medium) | ✅ (PBT-071) |
 | D46 | `ListenerLogsPerDumpNotPerEventMySQL`: 20 - 80 single-insert transactions fetched; 1 - 3 non-blocking dumps of the whole storage: at most 40 log lines per dump at the default info level (Hrvoje's ticket 45, Medium) | ✅ (PBT-072, fixed by PBS-118) |
-| D47 | `ListenerSurvivesLongStatementsMySQL`: a logged-in client of the listener sends SET + a run of 1,000 - 300,000 spaces / tabs / line feeds / carriage returns, or SET @master_heartbeat_period= + digits: pull keeps running and serves a new dump (Hrvoje's ticket 72, High) | ✅ (PBT-073) |
+| D47 | `ListenerSurvivesLongStatementsMySQL`: a logged-in client of the listener sends SET + a run of 1,000 - 300,000 spaces / tabs / line feeds / carriage returns, or SET @master_heartbeat_period= + digits: pull keeps running and serves a new dump (Hrvoje's ticket 72, High) | ✅ (PBT-073, fixed in dd29e75, passes from #49) |
 | D48 | `EditedStoredGtidsDoNotSkipTransactionsMySQL`: rewrite-mode storage of 2 - 6 transactions; 1 - 3 future GTIDs added to the newest binlog's added_gtids; the source commits them (+ 0 - 2): fetch refuses or stores every transaction of the source in the binlog files (Hrvoje's ticket 81, High) | ✅ (PBT-074) |
 | D49 | `storage_property_test::ReplacedKekBytesAreRefused`: encrypted storage with 1 - 2 binlogs; the keyring's bytes for the active KEK id replaced; the next binlog written: refused, or readable with the original keyring (Hrvoje's ticket 85, High) | ✅ (PBT-075) |
 | D50 | `RewriteFileSizeIsHonouredAcrossFetchesMySQL`: rewrite file_size 1K / 4K; 2 - 8 fetch runs of 1 - 2 transactions of 600 - 5000 bytes each: no transaction but a binlog's first starts at or beyond file_size; the storage holds the server's transactions (found in Jenkins #39) | ✅ (PBT-076) |
@@ -957,6 +957,24 @@ Upstream 4717df9 (PBS-80, PBS-98) makes `<replication.rewrite>` mandatory in gti
 - No upstream change since 0e45db5; the run verifies pbt-init-tomislav 5ac89b9 (the D61 premise fix and the automation scripts).
 - Same failing set as #46; messages that changed are other counterexamples of the same rows. Worth noting: PBT-022 (`CollectorRewriteFlowIsAccepted`) now fails on a gtid_tagged_log event ("invalid serializable_field_size") instead of a gtid_log one; PBT-040 (`SecondWriterKeepsStorageConsistentMySQL`) as "stored rw.000001: binlog magic" instead of a failing fetch; PBT-053 (`ConcurrentFirstLoadsAgreeOnInstanceId`) as "cannot open path for fsync" instead of a failed rename.
 - Bookkeeping: the "First run pending." notes of PBT-065 - PBT-068 (and the plan's "first run pending" marks of PBT-062 - PBT-068) were stale; they are replaced with the counterexamples of #47.
+
+### Jenkins run #48 (asan_gcc14-ubsan, PS 8.4.10-10, a23d9d6 on upstream 0e45db5)
+
+Started by hand after the Manish commit. 253 properties, 166 passed, 87 failed: 87 known, 0 new, 0 regressions; possibly fixed PBT-040, PBT-069 (failover row), PBT-035, PBT-050 (IdleDumpSendsHeartbeats row), all still open.
+
+- D62 - D70 all fail on their first run as expected: PBT-086 - PBT-094 confirmed (the "First run pending." notes are replaced with the counterexamples, see known_bugs.md).
+
+### Jenkins run #49 (asan_gcc14-ubsan, PS 8.4.10-10, bf8979d on upstream 6ce888c)
+
+First run with upstream PBS-140 (a95936c / dd29e75: the listener matches the handshake statements with Boost.Regex, leading whitespace before SET tolerated) and PBS-155 (6ce888c: a heartbeat period below 1 ms means no heartbeats). 258 properties, 171 passed, 87 failed: 87 known, 0 new, 0 regressions.
+
+- PBT-073 (Hrvoje's ticket 72) is fixed: `ListenerSurvivesLongStatementsMySQL` passes (15 cases, up to 300,000 bytes); its only row, so the issue is closed (fixed in dd29e75).
+- D71 `SubMillisecondHeartbeatPeriodSendsNoHeartbeatsMySQL` passes (28 s): Hrvoje's ticket 75 is fixed and now guarded.
+- D72 `LeadingWhitespaceHeartbeatRequestIsHonouredMySQL` and D73 `HeartbeatPeriodIsCapturedWhateverTheSpacing` / `LongStatementsAreMatchedWithoutCrashing` pass.
+- D73 `HandshakePatternsMatchOnlyAtStatementStart` fails as expected: PBT-095 (low) confirmed, "SELECT 1\nSET @master_heartbeat_period = 1000000000" is recognized as a heartbeat request (Boost.Regex `^` matches after a line feed).
+- PBT-086 - PBT-094 fail again as in #48.
+- Possibly fixed (kept open, not drawn this run): PBT-069 (failover row), PBT-032 (`MalformedArgumentsAreRejected`, failed in #48), PBT-035, PBT-050 (IdleDump row; the rotation row still fails).
+- Changed messages: `ListDuringPullIsConsistentMySQL` matched PBT-042 ("list during pull failed") instead of PBT-053 (#48); PBT-040 fails again after passing in #48.
 
 ### Manish's findings automated and his list retired (2026-11-30)
 
