@@ -20,19 +20,29 @@
 // stores the transactions of the source under new binlog names: every
 // event is relocated (next_event_position follows the new file offset),
 // gets a checksum footer, and the GTID events get new sequence_number /
-// last_committed values (renumbered from 1 in every new file, keeping the
-// dependency distance). Properties:
+// last_committed values (renumbered from 1 in every new file; since
+// upstream PBS-180 the last_committed values are translated by
+// binsrv::events::transaction_dependency_translator). Properties:
 //  - materialize / materialize_and_relocate add or remove exactly the
 //    footer and change exactly event_size / next_event_position (byte
 //    level oracle);
 //  - rewrite() renumbers GTID_LOG / ANONYMOUS_GTID_LOG / GTID_TAGGED_LOG
-//    events: sequence_number = last + 1, last_committed below it and never
-//    less conservative than the source dependency, every other field
-//    unchanged, GTID_TAGGED_LOG transaction_length adjusted for the new
-//    size of the event itself;
-//  - a model of collector_context in rewrite mode (one reader_context per
-//    connection, generated preamble, rewritten transactions, switching
-//    files at rewrite.file_size) accepts every valid source stream.
+//    events with the values the translator assigns (sequence_number =
+//    last + 1, last_committed below it), every other field unchanged,
+//    GTID_TAGGED_LOG transaction_length adjusted for the new size of the
+//    event itself;
+//  - the translator against a history model: local sequence numbers are
+//    consecutive and every transaction the remote last_committed says a
+//    transaction depends on (and every transaction the translator cannot
+//    place: earlier remote files, earlier connections, before a gap) is a
+//    local dependency, with nothing more conservative than that (D74);
+//    a gap-free remote file keeps the dependency distance; a remote
+//    sequence_number that does not increase within a remote binlog file is
+//    refused (D75);
+//  - a model of collector_context in rewrite mode (one reader_context and
+//    one translator per connection, generated preamble, rewritten
+//    transactions, switching files at rewrite.file_size) accepts every
+//    valid source stream and keeps every source dependency.
 
 #define BOOST_TEST_MODULE RewriterPropertyTests
 
@@ -40,6 +50,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -60,6 +71,8 @@
 #include "binsrv/events/reader_context.hpp"
 #include "binsrv/events/rewriter.hpp"
 #include "binsrv/events/rewriter_fwd.hpp"
+#include "binsrv/events/transaction_dependency_translator.hpp"
+#include "binsrv/events/transaction_dependency_translator_fwd.hpp"
 
 #include "util/semantic_version.hpp"
 
@@ -170,29 +183,76 @@ gs::Generator<std::uint64_t> last_local_sequence_numbers() {
        gs::integers<std::uint64_t>({.max_value = 1ULL << 40U})});
 }
 
-// The rules for the renumbered last_committed (lc) given the source
-// sequence_number / last_committed and the new sequence_number:
-//  - lc < sequence_number (MySQL's logical clock invariant);
-//  - lc >= new_seq - (seq - source_lc): the rewritten transaction never
-//    waits for less than the source said it must wait for;
-//  - lc == new_seq - (seq - source_lc) when that is at least 1 (the
-//    dependency distance is kept), otherwise 1 (0 for the first
-//    transaction of the file).
+// A translator as collector_context has it when the event arrives: after a
+// (re)connection with 'last_local' transactions in the current local file
+// and 0 - 6 earlier transactions of the same remote binlog file (remote
+// sequence numbers consecutive, below 'source_seq', so that the source
+// last_committed may point into them, before them or past them).
+struct primed_translator {
+  ev::transaction_dependency_translator translator{};
+  ev::seq_no_t last_local{0U};
+};
+
+primed_translator draw_translator(hegel::TestCase &tc, ev::seq_no_t source_seq) {
+  primed_translator result;
+  const auto last{tc.draw("last_local", last_local_sequence_numbers())};
+  result.translator.continue_from(last);
+  result.last_local = last;
+  const auto count{tc.draw(
+      "earlier_transactions",
+      gs::integers<ev::seq_no_t>(
+          {.max_value = std::min<ev::seq_no_t>(6U, source_seq - 1U)}))};
+  if (count == 0U) {
+    return result;
+  }
+  const auto first{tc.draw(
+      "earlier_first_remote_seq",
+      gs::integers<ev::seq_no_t>(
+          {.min_value = 1U, .max_value = source_seq - count}))};
+  for (ev::seq_no_t i{0U}; i < count; ++i) {
+    const auto seq{first + i};
+    const auto lc{tc.draw("earlier_lc", gs::integers<ev::seq_no_t>(
+                                            {.max_value = seq - 1U}))};
+    std::ignore = result.translator.map({.seq_no = seq, .dependency = lc});
+  }
+  result.last_local += count;
+  return result;
+}
+
+// The rewritten sequence_number / last_committed are the pair the
+// translator assigns to the source pair (what that pair must be: D74) and
+// the translator has advanced to it.
 void check_renumbering(std::uint64_t source_seq, std::uint64_t source_lc,
-                       std::uint64_t last_local, std::uint64_t new_seq,
-                       std::uint64_t new_lc) {
-  pbt::require_equal(new_seq, last_local + 1U,
+                       const primed_translator &before,
+                       const ev::transaction_dependency_translator &after,
+                       std::uint64_t new_seq, std::uint64_t new_lc) {
+  auto oracle{before.translator};
+  const auto expected{
+      oracle.map({.seq_no = source_seq, .dependency = source_lc})};
+  pbt::require_equal(new_seq, before.last_local + 1U,
                      "sequence_number continues the local file");
   pbt::require(new_lc < new_seq, "last_committed < sequence_number");
-  const auto distance{source_seq - source_lc};
-  if (new_seq > distance) {
-    pbt::require_equal(new_lc, new_seq - distance,
-                       "last_committed keeps the dependency distance");
-  } else {
-    pbt::require_equal(new_lc, new_seq == 1U ? 0U : 1U,
-                       "last_committed is 1 (0 for the first transaction) "
-                       "when the dependency is before the file");
+  pbt::require_equal(new_seq, expected.seq_no,
+                     "sequence_number assigned by the translator");
+  pbt::require_equal(new_lc, expected.dependency,
+                     "last_committed assigned by the translator");
+  pbt::require_equal(after.get_last_local_seq_no(), new_seq,
+                     "the translator advanced to the rewritten transaction");
+}
+
+// sequence_number / last_committed of a rewritten (CRC32) GTID event
+ev::transaction_dependency_pair local_pair(const ev::event_view &view) {
+  if (view.get_common_header_view().get_type_code() ==
+      ev::code_type::gtid_tagged_log) {
+    const ev::generic_body_impl<ev::code_type::gtid_tagged_log> body{
+        view.get_body_raw()};
+    return {.seq_no = body.get_sequence_number(),
+            .dependency = body.get_last_committed()};
   }
+  const auto bytes{es::to_bytes(view.get_portion())};
+  // post header: flags(1) uuid(16) gno(8) ts_code(1) lc(8) seq(8)
+  return {.seq_no = es::get_le(bytes, es::header_size + 34U, 8U),
+          .dependency = es::get_le(bytes, es::header_size + 26U, 8U)};
 }
 
 } // namespace
@@ -287,11 +347,14 @@ BOOST_AUTO_TEST_CASE(RewriteRelocatesNonGtidEvents) {
             {ek::artificial_rotate, ek::format_description,
              ek::previous_gtids_log, ek::other, ek::rotate, ek::stop})};
         const auto offset{tc.draw("offset", offsets())};
-        const auto last{tc.draw("last_local", last_local_sequence_numbers())};
+        auto primed{draw_translator(tc, 1000U)};
         const auto view{view_of(gen, index)};
         ev::event_storage buffer;
         const ev::event_view rewritten{
-            ev::rewriter::rewrite(last, view, buffer, offset)};
+            ev::rewriter::rewrite(primed.translator, view, buffer, offset)};
+        pbt::require_equal(primed.translator.get_last_local_seq_no(),
+                           primed.last_local,
+                           "a non-GTID event does not advance the translator");
         auto expected{expected_materialized(
             gen.stream.events[index], view.has_footer(),
             materialization_type::force_add_checksum)};
@@ -318,11 +381,13 @@ BOOST_AUTO_TEST_CASE(RewriteRenumbersGtidLog) {
         const auto index{
             pick(tc, gen, {ek::gtid_log, ek::anonymous_gtid_log})};
         const auto offset{tc.draw("offset", offsets())};
-        const auto last{tc.draw("last_local", last_local_sequence_numbers())};
+        const auto &trx{gen.items[index].trx};
+        const auto primed{draw_translator(tc, trx.sequence_number)};
+        auto translator{primed.translator};
         const auto view{view_of(gen, index)};
         ev::event_storage buffer;
         const ev::event_view result{
-            ev::rewriter::rewrite(last, view, buffer, offset)};
+            ev::rewriter::rewrite(translator, view, buffer, offset)};
         const auto actual{es::to_bytes(result.get_portion())};
         const auto &original{gen.stream.events[index]};
         pbt::require_equal(actual.size(), original.size(), "event size");
@@ -330,11 +395,10 @@ BOOST_AUTO_TEST_CASE(RewriteRenumbersGtidLog) {
         // post header: flags(1) uuid(16) gno(8) ts_code(1) lc(8) seq(8)
         constexpr std::size_t lc_offset{es::header_size + 26U};
         constexpr std::size_t seq_offset{es::header_size + 34U};
-        const auto &trx{gen.items[index].trx};
         const auto new_lc{es::get_le(actual, lc_offset, 8U)};
         const auto new_seq{es::get_le(actual, seq_offset, 8U)};
-        check_renumbering(trx.sequence_number, trx.last_committed, last,
-                          new_seq, new_lc);
+        check_renumbering(trx.sequence_number, trx.last_committed, primed,
+                          translator, new_seq, new_lc);
 
         auto expected{original};
         es::put_le(expected, lc_offset, new_lc, 8U);
@@ -360,11 +424,13 @@ BOOST_AUTO_TEST_CASE(RewriteRenumbersGtidTaggedLog) {
         const auto gen{draw_stream(tc, {.require_checksums = true})};
         const auto index{pick(tc, gen, {ek::gtid_tagged_log})};
         const auto offset{tc.draw("offset", offsets())};
-        const auto last{tc.draw("last_local", last_local_sequence_numbers())};
+        const auto primed{
+            draw_translator(tc, gen.items[index].trx.sequence_number)};
+        auto translator{primed.translator};
         const auto view{view_of(gen, index)};
         ev::event_storage buffer;
         const ev::event_view result{
-            ev::rewriter::rewrite(last, view, buffer, offset)};
+            ev::rewriter::rewrite(translator, view, buffer, offset)};
         const auto actual{es::to_bytes(result.get_portion())};
         const auto &original{gen.stream.events[index]};
 
@@ -390,7 +456,7 @@ BOOST_AUTO_TEST_CASE(RewriteRenumbersGtidTaggedLog) {
         const ev::generic_body_impl<ev::code_type::gtid_tagged_log> rewritten{
             result.get_body_raw()};
         check_renumbering(source.get_sequence_number(),
-                          source.get_last_committed(), last,
+                          source.get_last_committed(), primed, translator,
                           rewritten.get_sequence_number(),
                           rewritten.get_last_committed());
         pbt::require_equal(rewritten.get_transaction_length_raw() -
@@ -425,15 +491,333 @@ BOOST_AUTO_TEST_CASE(RewriteRejectsLastCommittedNotBelowSequenceNumber) {
         gen.stream = es::encode_plan(gen.items, gen.spec.verify_checksum,
                                      gen.spec.connection_version);
         const auto view{view_of(gen, index)};
-        const auto last{tc.draw("last_local", last_local_sequence_numbers())};
+        auto primed{draw_translator(tc, trx.sequence_number)};
         pbt::require_throws<std::logic_error>(
             [&] {
               ev::event_storage buffer;
-              std::ignore = ev::rewriter::rewrite(last, view, buffer, 4U);
+              std::ignore =
+                  ev::rewriter::rewrite(primed.translator, view, buffer, 4U);
             },
             "last_committed >= sequence_number must be rejected");
       },
       {.test_cases = 500U});
+}
+
+// Hrvoje's ticket 81 (PBS-147), partly fixed by upstream PBS-180: a GTID
+// event sent twice within one remote binlog file (or one with a lower
+// sequence_number than an earlier one) is refused with std::logic_error
+// instead of being stored again under a new local sequence_number.
+BOOST_AUTO_TEST_CASE(RewriteRejectsRepeatedSequenceNumber) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        auto gen{draw_stream(tc, {.require_checksums = true})};
+        const auto index{pick(
+            tc, gen, {ek::gtid_log, ek::anonymous_gtid_log, ek::gtid_tagged_log})};
+        const auto &trx{gen.items[index].trx};
+        auto primed{draw_translator(tc, trx.sequence_number)};
+        const auto view{view_of(gen, index)};
+        {
+          ev::event_storage buffer;
+          std::ignore = ev::rewriter::rewrite(primed.translator, view, buffer, 4U);
+        }
+        // the same transaction again, or an earlier one of the same remote
+        // file (a lower sequence_number), with any valid last_committed
+        auto &again{gen.items[index].trx};
+        again.sequence_number -= tc.draw(
+            "lower_by", gs::integers<ev::seq_no_t>(
+                            {.max_value = again.sequence_number - 1U}));
+        again.last_committed = std::min(again.last_committed,
+                                        again.sequence_number - 1U);
+        gen.stream = es::encode_plan(gen.items, gen.spec.verify_checksum,
+                                     gen.spec.connection_version);
+        const auto repeated{view_of(gen, index)};
+        tc.note("repeated with sequence_number " +
+                std::to_string(again.sequence_number));
+        pbt::require_throws<std::logic_error>(
+            [&] {
+              ev::event_storage buffer;
+              std::ignore =
+                  ev::rewriter::rewrite(primed.translator, repeated, buffer, 4U);
+            },
+            "a GTID event whose sequence_number does not increase within the "
+            "remote binlog file must be rejected");
+      },
+      {.test_cases = 500U});
+}
+
+// ===========================================================================
+// transaction_dependency_translator (upstream PBS-180)
+// ===========================================================================
+
+namespace {
+
+enum class translator_step : std::uint8_t {
+  transaction,
+  remote_rotation,
+  local_rotation,
+  reconnection
+};
+
+std::string describe(translator_step step) {
+  switch (step) {
+  case translator_step::transaction:
+    return "transaction";
+  case translator_step::remote_rotation:
+    return "remote rotation";
+  case translator_step::local_rotation:
+    return "local rotation";
+  case translator_step::reconnection:
+    return "reconnection";
+  }
+  return "?";
+}
+
+// What the translator must do, from the history of what it was given:
+// the transactions of the current local file it has seen (with the remote
+// sequence number and a "run" id: a run is a stretch of consecutive remote
+// sequence numbers of one remote file in one connection and one local
+// file), and 'floor': the local sequence number before the first of them
+// (transactions already in the storage at the last reconnection).
+struct translator_model {
+  struct entry {
+    ev::seq_no_t local{};
+    ev::seq_no_t remote{};
+    std::size_t run{};
+  };
+  std::vector<entry> entries{};
+  ev::seq_no_t floor{0U};
+  std::size_t runs{0U};
+  // the run the next transaction extends, if its remote sequence number
+  // is the next one
+  std::optional<std::size_t> open_run{};
+  ev::seq_no_t last_remote{0U};
+  // the lowest remote sequence number the next transaction may have
+  ev::seq_no_t min_remote{1U};
+
+  [[nodiscard]] ev::seq_no_t last_local() const {
+    return entries.empty() ? floor : entries.back().local;
+  }
+
+  // The local last_committed for remote last_committed 'lc': the newest
+  // local transaction it must wait for. Every transaction before the open
+  // run (earlier connections, remote files, runs before a gap: their
+  // remote numbers cannot be compared) and every transaction of the open
+  // run whose remote sequence number is not above 'lc'.
+  [[nodiscard]] ev::seq_no_t dependency(ev::seq_no_t lc) const {
+    ev::seq_no_t result{floor};
+    for (const auto &item : entries) {
+      if (!open_run || item.run != *open_run || item.remote <= lc) {
+        result = std::max(result, item.local);
+      }
+    }
+    return result;
+  }
+
+  void add(ev::seq_no_t remote) {
+    const bool extends{open_run && remote == last_remote + 1U};
+    const auto run{extends ? *open_run : ++runs};
+    entries.push_back({.local = last_local() + 1U, .remote = remote, .run = run});
+    open_run = run;
+    last_remote = remote;
+    min_remote = remote + 1U;
+  }
+  void remote_rotation() {
+    open_run.reset();
+    min_remote = 1U;
+  }
+  void local_rotation() {
+    entries.clear();
+    floor = 0U;
+    open_run.reset();
+    // the remote file continues: min_remote stays
+  }
+  void reconnection(ev::seq_no_t last) {
+    std::erase_if(entries, [last](const entry &item) { return item.local > last; });
+    floor = std::min(floor, last);
+    open_run.reset();
+    min_remote = 1U;
+  }
+};
+
+gs::Generator<translator_step> translator_steps() {
+  return gs::sampled_from<translator_step>(
+      {translator_step::transaction, translator_step::transaction,
+       translator_step::transaction, translator_step::transaction,
+       translator_step::transaction, translator_step::remote_rotation,
+       translator_step::local_rotation, translator_step::reconnection});
+}
+
+} // namespace
+
+// D74: the translator against translator_model over 1 - 60 steps
+// (transactions with remote sequence numbers increasing by 1 or with gaps,
+// remote / local rotations, reconnections that keep the last transaction
+// or discard it as incomplete): every transaction gets the next local
+// sequence number, and as last_committed exactly the newest local
+// transaction it must wait for - never less (a parallel replica would apply
+// it before a transaction it depends on: PBS-180), never more than the
+// translator can know.
+BOOST_AUTO_TEST_CASE(TranslatorKeepsEveryDependency) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        ev::transaction_dependency_translator translator;
+        translator_model model;
+        const auto initial{tc.draw("initial_last_local",
+                                   last_local_sequence_numbers())};
+        translator.continue_from(initial);
+        model.floor = initial;
+        std::string history{"continue_from(" + std::to_string(initial) + ")"};
+        const auto steps{tc.draw(
+            "steps", gs::integers<std::size_t>({.min_value = 1U, .max_value = 60U}))};
+        for (std::size_t i{0U}; i < steps; ++i) {
+          const auto step{tc.draw("step", translator_steps())};
+          switch (step) {
+          case translator_step::transaction: {
+            const auto gap{tc.draw("gap", gs::sampled_from<ev::seq_no_t>(
+                                              {0U, 0U, 0U, 0U, 1U, 2U, 7U}))};
+            const auto remote{model.open_run || model.min_remote > 1U
+                                  ? model.min_remote + gap
+                                  : tc.draw("first_remote",
+                                            gs::integers<ev::seq_no_t>(
+                                                {.min_value = 1U, .max_value = 20U}))};
+            const auto lc{tc.draw("remote_lc", gs::integers<ev::seq_no_t>(
+                                                   {.max_value = remote - 1U}))};
+            const auto expected_dependency{model.dependency(lc)};
+            const auto expected_seq{model.last_local() + 1U};
+            history += "\nmap(" + std::to_string(remote) + ", " + std::to_string(lc) + ")";
+            const auto local{translator.map({.seq_no = remote, .dependency = lc})};
+            history += " -> (" + std::to_string(local.seq_no) + ", " +
+                       std::to_string(local.dependency) + "), model (" +
+                       std::to_string(expected_seq) + ", " +
+                       std::to_string(expected_dependency) + ")";
+            if (local.seq_no != expected_seq || local.dependency != expected_dependency) {
+              tc.note(history);
+            }
+            pbt::require_equal(local.seq_no, expected_seq,
+                               "local sequence_number continues the local file");
+            pbt::require(local.dependency < local.seq_no,
+                         "local last_committed < local sequence_number");
+            pbt::require(local.dependency >= expected_dependency,
+                         "a transaction lost a dependency: local last_committed " +
+                             std::to_string(local.dependency) + " but it must wait for " +
+                             std::to_string(expected_dependency));
+            pbt::require_equal(local.dependency, expected_dependency,
+                               "local last_committed (more conservative than needed)");
+            model.add(remote);
+            break;
+          }
+          case translator_step::remote_rotation:
+            history += "\nstart_remote_binlog()";
+            translator.start_remote_binlog();
+            model.remote_rotation();
+            break;
+          case translator_step::local_rotation:
+            history += "\nstart_local_binlog()";
+            translator.start_local_binlog();
+            model.local_rotation();
+            break;
+          case translator_step::reconnection: {
+            // the last transaction is kept, or discarded as incomplete
+            const bool discard{model.last_local() > model.floor &&
+                               tc.draw("discard_incomplete", gs::booleans())};
+            const auto last{model.last_local() - (discard ? 1U : 0U)};
+            history += "\ncontinue_from(" + std::to_string(last) + ")";
+            translator.continue_from(last);
+            model.reconnection(last);
+            break;
+          }
+          }
+          tc.note(describe(step));
+          pbt::require_equal(translator.get_last_local_seq_no(), model.last_local(),
+                             "get_last_local_seq_no()");
+        }
+      },
+      {.test_cases = 2000U});
+}
+
+// The commit message of PBS-180: "in the regular gap-free case the result
+// is the same as before": a remote binlog file received from its first
+// transaction without gaps keeps the dependency distance
+// (local seq - local lc == remote seq - remote lc).
+BOOST_AUTO_TEST_CASE(TranslatorKeepsDistanceInGapFreeFile) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        ev::transaction_dependency_translator translator;
+        const auto last{tc.draw("last_local", last_local_sequence_numbers())};
+        translator.continue_from(last);
+        if (tc.draw("after_a_remote_rotation", gs::booleans())) {
+          std::ignore = translator.map({.seq_no = 1U, .dependency = 0U});
+          translator.start_remote_binlog();
+        }
+        const auto count{tc.draw(
+            "transactions", gs::integers<ev::seq_no_t>({.min_value = 1U, .max_value = 40U}))};
+        for (ev::seq_no_t seq{1U}; seq <= count; ++seq) {
+          const auto lc{tc.draw("remote_lc", gs::integers<ev::seq_no_t>(
+                                                 {.max_value = seq - 1U}))};
+          const auto local{translator.map({.seq_no = seq, .dependency = lc})};
+          tc.note("map(" + std::to_string(seq) + ", " + std::to_string(lc) + ") -> (" +
+                  std::to_string(local.seq_no) + ", " + std::to_string(local.dependency) +
+                  ")");
+          pbt::require_equal(local.seq_no - local.dependency, seq - lc,
+                             "dependency distance in a gap-free remote file");
+        }
+      },
+      {.test_cases = 1000U});
+}
+
+// D75: within one remote binlog file (also across a local rotation, which
+// does not start a new remote file) a remote sequence_number that is not
+// above the previous one is refused with std::logic_error, and so is a
+// remote last_committed not below the remote sequence_number. A new
+// remote file or a reconnection starts the numbering again.
+BOOST_AUTO_TEST_CASE(TranslatorRejectsNonIncreasingSequenceNumber) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        ev::transaction_dependency_translator translator;
+        translator.continue_from(tc.draw("last_local", last_local_sequence_numbers()));
+        const auto first{tc.draw("first_remote", gs::integers<ev::seq_no_t>(
+                                                     {.min_value = 1U, .max_value = 50U}))};
+        const auto count{tc.draw("transactions", gs::integers<ev::seq_no_t>(
+                                                     {.min_value = 1U, .max_value = 10U}))};
+        for (ev::seq_no_t i{0U}; i < count; ++i) {
+          std::ignore = translator.map({.seq_no = first + i, .dependency = first + i - 1U});
+        }
+        const auto last_remote{first + count - 1U};
+        if (tc.draw("local_rotation", gs::booleans())) {
+          tc.note("start_local_binlog()");
+          translator.start_local_binlog();
+        }
+        const auto kind{tc.draw("kind", gs::sampled_from<std::string>(
+                                            {"repeated or lower", "lc not below seq"}))};
+        tc.note(kind);
+        const auto before{translator.get_last_local_seq_no()};
+        if (kind == "repeated or lower") {
+          const auto seq{tc.draw("seq", gs::integers<ev::seq_no_t>(
+                                            {.min_value = 1U, .max_value = last_remote}))};
+          tc.note("map(" + std::to_string(seq) + ", 0) after " + std::to_string(last_remote));
+          pbt::require_throws<std::logic_error>(
+              [&] { std::ignore = translator.map({.seq_no = seq, .dependency = 0U}); },
+              "a remote sequence_number that does not increase must be rejected");
+        } else {
+          const auto seq{last_remote + 1U};
+          const auto lc{seq + tc.draw("excess", gs::integers<ev::seq_no_t>({.max_value = 5U}))};
+          pbt::require_throws<std::logic_error>(
+              [&] { std::ignore = translator.map({.seq_no = seq, .dependency = lc}); },
+              "remote last_committed >= sequence_number must be rejected");
+        }
+        pbt::require_equal(translator.get_last_local_seq_no(), before,
+                           "a rejected transaction does not advance the translator");
+        // a new remote binlog file (or connection) accepts low numbers again
+        if (tc.draw("new_connection", gs::booleans())) {
+          translator.continue_from(before);
+        } else {
+          translator.start_remote_binlog();
+        }
+        const auto local{translator.map({.seq_no = 1U, .dependency = 0U})};
+        pbt::require_equal(local.seq_no, before + 1U,
+                           "sequence_number 1 of a new remote file is accepted");
+      },
+      {.test_cases = 1000U});
 }
 
 // ===========================================================================
@@ -554,6 +938,21 @@ BOOST_AUTO_TEST_CASE(CollectorRewriteFlowIsAccepted) {
         const std::string base_name{"rewritten"};
         simulated_storage storage;
         auto context{gen.spec.make_context()};
+        // collector_context: continue_from() on connecting,
+        // start_remote_binlog() on every artificial ROTATE but the first,
+        // start_local_binlog() on every new local file
+        ev::transaction_dependency_translator translator;
+        translator.continue_from(storage.last_sequence_number);
+        // per local file: (source file, source seq, source lc, local seq,
+        // local lc) of every stored transaction
+        struct stored_dependency {
+          std::size_t source_file{};
+          ev::seq_no_t source_seq{};
+          ev::seq_no_t source_lc{};
+          ev::transaction_dependency_pair local{};
+        };
+        std::vector<std::vector<stored_dependency>> dependencies;
+        std::size_t source_file{0U};
         std::vector<binsrv::gtids::gtid> source_gtids;
         for (std::size_t i{0U}; i < gen.items.size(); ++i) {
           const auto &item{gen.items[i]};
@@ -562,6 +961,12 @@ BOOST_AUTO_TEST_CASE(CollectorRewriteFlowIsAccepted) {
           }
           try {
             const ev::event_view view{context, es::cspan(gen.stream.events[i])};
+            if (item.kind == ek::artificial_rotate) {
+              ++source_file;
+              if (!context.is_fresh()) {
+                translator.start_remote_binlog();
+              }
+            }
             if (item.kind != ek::other && !es::is_transaction_head(item.kind)) {
               continue;
             }
@@ -578,6 +983,7 @@ BOOST_AUTO_TEST_CASE(CollectorRewriteFlowIsAccepted) {
                       context.get_current_encoded_server_version()}
                       .get_string()};
               if (!fresh) {
+                translator.start_local_binlog();
                 es::plan_event rotate;
                 rotate.kind = ek::rotate;
                 rotate.timestamp = 1U;
@@ -615,11 +1021,23 @@ BOOST_AUTO_TEST_CASE(CollectorRewriteFlowIsAccepted) {
                   generate(previous, true, version, 4U + fde_data.size())};
               store(context, ev::event_view{context, es::cspan(previous_data)},
                     storage);
+              dependencies.emplace_back();
             }
+            pbt::require_equal(translator.get_last_local_seq_no(),
+                               storage.last_sequence_number,
+                               "translator and storage agree on the last local "
+                               "sequence_number (collector_context asserts it)");
             ev::event_storage buffer;
             const ev::event_view rewritten{ev::rewriter::rewrite(
-                storage.last_sequence_number, view, buffer, storage.position)};
+                translator, view, buffer, storage.position)};
             store(context, rewritten, storage);
+            if (es::is_transaction_head(item.kind)) {
+              dependencies.back().push_back(
+                  {.source_file = source_file,
+                   .source_seq = item.trx.sequence_number,
+                   .source_lc = item.trx.last_committed,
+                   .local = local_pair(rewritten)});
+            }
           } catch (const std::exception &e) {
             tc.note("source event #" + std::to_string(i));
             pbt::fail(std::string{"rewrite flow rejected a valid source "
@@ -634,6 +1052,27 @@ BOOST_AUTO_TEST_CASE(CollectorRewriteFlowIsAccepted) {
           for (std::size_t i{0U}; i < file.sequence_numbers.size(); ++i) {
             pbt::require_equal(file.sequence_numbers[i], ev::seq_no_t{i + 1U},
                                "sequence numbers 1, 2, 3, ... in every file");
+          }
+        }
+        // every source dependency is kept: a transaction waits for every
+        // earlier transaction of its local file that comes from an earlier
+        // source file or whose source sequence_number is not above its
+        // source last_committed
+        for (const auto &file : dependencies) {
+          for (std::size_t t{0U}; t < file.size(); ++t) {
+            for (std::size_t u{0U}; u < t; ++u) {
+              const bool must_wait{file[u].source_file != file[t].source_file ||
+                                   file[u].source_seq <= file[t].source_lc};
+              if (must_wait && file[u].local.seq_no > file[t].local.dependency) {
+                pbt::fail("local transaction " + std::to_string(file[t].local.seq_no) +
+                          " (source " + std::to_string(file[t].source_seq) + "/" +
+                          std::to_string(file[t].source_lc) + ") has last_committed " +
+                          std::to_string(file[t].local.dependency) +
+                          " but depends on local transaction " +
+                          std::to_string(file[u].local.seq_no) + " (source " +
+                          std::to_string(file[u].source_seq) + ")");
+              }
+            }
           }
         }
       },

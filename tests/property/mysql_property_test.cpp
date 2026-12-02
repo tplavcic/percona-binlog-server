@@ -7261,6 +7261,185 @@ BOOST_AUTO_TEST_CASE(ListenerRequiresSecureTransportMySQL) {
 }
 
 // ---------------------------------------------------------------------------
+// D76: a failed login to the listener tells nothing about the user name
+// (Hrvoje's ticket 67, PBS-142, fixed upstream in ffdaf38)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+struct login_attempt {
+  std::string user;
+  std::string password;
+  bool tls{};             // ssl-mode required (the listener has a certificate)
+  bool get_public_key{};  // MYSQL_OPT_GET_SERVER_PUBLIC_KEY
+};
+
+std::string describe(const login_attempt &attempt) {
+  return "user '" + attempt.user + "', " +
+         (attempt.password.empty() ? std::string{"empty password"}
+                                   : "wrong password") +
+         (attempt.tls ? ", TLS" : ", no TLS") +
+         (attempt.get_public_key ? ", server public key requested" : "");
+}
+
+// a caching_sha2_password login to the listener (no statement, no dump):
+// the client error number, 0 when it logged in
+unsigned try_login(const login_attempt &attempt) {
+  MYSQL *handle{::mysql_init(nullptr)};
+  if (handle == nullptr) {
+    throw std::runtime_error{"mysql_init failed"};
+  }
+  const unsigned timeout{10U};
+  ::mysql_options(handle, MYSQL_OPT_CONNECT_TIMEOUT, &timeout);
+  ::mysql_options(handle, MYSQL_OPT_READ_TIMEOUT, &timeout);
+  ::mysql_options(handle, MYSQL_DEFAULT_AUTH, "caching_sha2_password");
+  const bool get_public_key{attempt.get_public_key};
+  ::mysql_options(handle, MYSQL_OPT_GET_SERVER_PUBLIC_KEY, &get_public_key);
+  const auto mode{static_cast<unsigned>(attempt.tls ? SSL_MODE_REQUIRED
+                                                         : SSL_MODE_DISABLED)};
+  ::mysql_options(handle, MYSQL_OPT_SSL_MODE, &mode);
+  unsigned result{0U};
+  if (::mysql_real_connect(handle, "127.0.0.1", attempt.user.c_str(),
+                           attempt.password.c_str(), nullptr, listener_port(),
+                           nullptr, 0) == nullptr) {
+    result = ::mysql_errno(handle);
+  }
+  ::mysql_close(handle);
+  return result;
+}
+
+constexpr unsigned er_access_denied_error{1045U};  // ER_ACCESS_DENIED_ERROR
+
+} // namespace
+
+// The same 2 - 6 failing logins (the listener's user name 'replica' or
+// another one, a wrong or an empty password, with or without TLS, with or
+// without the server public key) are tried against a fresh pull and again
+// after a replica has logged in (the listener's authentication cache is
+// populated). Like a MySQL server, the listener answers each of them the
+// same way both times, and with a wrong password the answer does not
+// depend on the user name (before PBS-142 the configured name got an
+// immediate "Access denied" from fast authentication, every other name the
+// full-authentication request: one connection told whether a user name is
+// the configured one). An empty password is refused with
+// ER_ACCESS_DENIED_ERROR (1045) right away (before: a full-authentication
+// request the client did not expect, CR_MALFORMED_PACKET). The replica's
+// account still logs in afterwards and pull keeps running.
+BOOST_AUTO_TEST_CASE(ListenerLoginFailureRevealsNoUserNameMySQL) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        server_session server;
+        start_case(tc, server);
+        auto options{draw_options(tc)};
+        const bool certificate{tc.draw("listener_certificate", gs::booleans())};
+        const auto dir{tls_dir()};
+        if (certificate) {
+          options.listener_certificate = std::pair{(dir / "server-cert.pem").string(),
+                                                   (dir / "server-key.pem").string()};
+        }
+        const dump_options replica{};
+        const auto count{tc.draw("attempts", gs::integers<std::size_t>(
+                                                 {.min_value = 2U, .max_value = 6U}))};
+        std::vector<login_attempt> attempts;
+        for (std::size_t i{0U}; i < count; ++i) {
+          login_attempt attempt;
+          const auto name{tc.draw("user", gs::sampled_from<std::string>(
+                                              {"configured", "configured", "other",
+                                               "near miss"}))};
+          if (name == "configured") {
+            attempt.user = replica.user;
+          } else if (name == "near miss") {
+            attempt.user = tc.draw("near_miss_user", gs::sampled_from<std::string>(
+                                                         {"Replica", "replica2", "replic",
+                                                          "REPLICA", "xreplica"}));
+          } else {
+            attempt.user = tc.draw("other_user", gs::text({.min_size = 1U,
+                                                            .max_size = 16U,
+                                                            .alphabet = "abcdefghijklmnopqrstuvwxyz0123456789_"})
+                                                     .filter([&](const std::string &user) {
+                                                       return user != replica.user;
+                                                     }));
+          }
+          attempt.password = tc.draw("empty_password", gs::integers<int>(
+                                                           {.min_value = 0, .max_value = 3})) == 0
+                                 ? std::string{}
+                                 : "wrong-" + replica.password;
+          attempt.tls = certificate && tc.draw("tls", gs::booleans());
+          attempt.get_public_key = tc.draw("get_public_key", gs::booleans());
+          attempts.push_back(attempt);
+        }
+        pbt::note(tc, "binlog_server: " + describe(options) + "; listener: " +
+                          (certificate ? "certificate" : "no certificate"));
+        const auto storage{make_storage(options)};
+        apply_all(tc, server.sql, {operation{.kind = op_kind::insert_rows, .count = 1}});
+        fetch(tc, *storage);
+        const auto events{stored_events_of(tc, *storage)};
+
+        pull_process pull{tc, *storage};
+        pull.wait_until_listening();
+        const auto run_all{[&](const std::string &state) {
+          std::vector<unsigned> results;
+          for (const auto &attempt : attempts) {
+            results.push_back(try_login(attempt));
+            pbt::note(tc, state + ": " + describe(attempt) + " -> error " +
+                              std::to_string(results.back()));
+          }
+          return results;
+        }};
+        const auto fresh{run_all("fresh")};
+        const auto login{run_dump({.port = listener_port(),
+                                   .file = events.front().file,
+                                   .position = 4U,
+                                   .ssl_mode = SSL_MODE_DISABLED})};
+        if (!login.connected || !login.error.empty()) {
+          pbt::note(tc, "binlog_server log:" + log_tail(*storage));
+          pull.require_running();
+          pbt::infrastructure_error("the replica's own login failed: " + login.error);
+        }
+        const auto authenticated{run_all("after a replica logged in")};
+        const auto again{run_dump({.port = listener_port(),
+                                   .file = events.front().file,
+                                   .position = 4U,
+                                   .ssl_mode = SSL_MODE_DISABLED})};
+        pull.require_running();
+        pull.stop();
+
+        for (std::size_t i{0U}; i < attempts.size(); ++i) {
+          const auto &attempt{attempts[i]};
+          pbt::require(fresh[i] != 0U && authenticated[i] != 0U,
+                       "a login with a wrong password succeeded: " + describe(attempt));
+          if (attempt.password.empty()) {
+            pbt::require_equal(fresh[i], er_access_denied_error,
+                               "empty password refused with ER_ACCESS_DENIED_ERROR "
+                               "(fresh): " + describe(attempt));
+            pbt::require_equal(authenticated[i], er_access_denied_error,
+                               "empty password refused with ER_ACCESS_DENIED_ERROR "
+                               "(after a replica logged in): " + describe(attempt));
+            continue;
+          }
+          pbt::require_equal(authenticated[i], fresh[i],
+                             "the answer changed once a replica had logged in: " +
+                                 describe(attempt));
+          for (std::size_t j{0U}; j < i; ++j) {
+            const auto &other{attempts[j]};
+            if (other.password.empty() || other.tls != attempt.tls ||
+                other.get_public_key != attempt.get_public_key) {
+              continue;
+            }
+            pbt::require_equal(authenticated[i], authenticated[j],
+                               "a wrong password is answered differently for '" +
+                                   attempt.user + "' and '" + other.user + "'" +
+                                   (attempt.tls ? " (TLS)" : " (no TLS)"));
+          }
+        }
+        pbt::require(again.connected && again.error.empty(),
+                     "the replica's account cannot log in again after the failed "
+                     "logins: " + again.error);
+      },
+      {.test_cases = 10U, .slow = true});
+}
+
+// ---------------------------------------------------------------------------
 // D26 - D27: heartbeats after a rotation, GTID sets the storage cannot serve
 // ---------------------------------------------------------------------------
 

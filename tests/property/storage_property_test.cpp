@@ -543,8 +543,12 @@ struct storage_model {
     buffer_gtids.clear();
     ready_timestamps.clear();
     incomplete_timestamps.clear();
-    ready_sequence_number = 0U;
-    incomplete_sequence_number = 0U;
+    // since upstream PBS-180 the storage starts from the last
+    // sequence_number in the metadata of the newest binlog, so that it is
+    // right before that binlog is opened again
+    ready_sequence_number =
+        files.empty() ? 0U : files.back().last_sequence_number;
+    incomplete_sequence_number = ready_sequence_number;
     open = false;
     last_checkpoint_position = 0U;
     // purged GTIDs are kept in memory until the first binlog is created
