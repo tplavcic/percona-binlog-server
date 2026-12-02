@@ -262,9 +262,9 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D71 | `mysql_property_test::SubMillisecondHeartbeatPeriodSendsNoHeartbeatsMySQL`: a caught-up blocking dump with @source_heartbeat_period 1 - 999999 ns gets no heartbeat in 2000 ms idle, the dump is served and pull keeps running (Hrvoje's ticket 75, PBS-155, fixed upstream in 6ce888c: a period below 1 ms means none) | ✅ |
 | D72 | `mysql_property_test::LeadingWhitespaceHeartbeatRequestIsHonouredMySQL`: SET @source_heartbeat_period = 250000000 after 1 - 6 spaces / tabs / line feeds / carriage returns is accepted and gives at least 3 heartbeats in 2000 ms idle, never two within 200 ms (upstream dd29e75, PBS-140) | ✅ |
 | D73 | `handshake_pattern_property_test` (new executable, Boost::regex): the handshake patterns compiled as network_service.cpp does - `HeartbeatPeriodIsCapturedWhateverTheSpacing` (any whitespace before SET / between words / around '=', any letter case, the period captured as sent), `HandshakePatternsMatchOnlyAtStatementStart` (a statement whose first line is something else followed by a line feed and a handshake statement is not recognized), `LongStatementsAreMatchedWithoutCrashing` (SET + 1,000 - 300,000 whitespace or digits: matched or boost::regex_error, never a crash; Hrvoje's ticket 72) | ✅ (PBT-095) |
-| D74 | `rewriter_property_test::TranslatorKeepsEveryDependency`: `transaction_dependency_translator` (upstream PBS-180, b626301) against a history model over 1 - 60 steps (transactions with consecutive or gapped remote sequence numbers, remote / local rotations, reconnections keeping or discarding the last transaction): local sequence numbers continue the local file, and local last_committed is exactly the newest local transaction the remote last_committed (or an earlier connection / remote file / run before a gap) makes it wait for - never less (PBS-180), never more; `TranslatorKeepsDistanceInGapFreeFile` (a gap-free remote file keeps seq - lc, as the commit message says); `CollectorRewriteFlowIsAccepted` now drives one translator per connection as collector_context does and checks every source dependency is kept across 1 - 3 source files and local rotations | ✅ |
-| D75 | `rewriter_property_test::TranslatorRejectsNonIncreasingSequenceNumber` (a remote sequence_number not above the previous one in the same remote file, also across a local rotation, or a last_committed not below it: std::logic_error, the translator does not advance; a new remote file / connection accepts 1 again) and `RewriteRejectsRepeatedSequenceNumber` (a GTID event rewritten twice, or an earlier one of the same remote file, through one translator is refused: the part of Hrvoje's ticket 81 that PBS-180 fixed) | ✅ |
-| D76 | `mysql_property_test::ListenerLoginFailureRevealsNoUserNameMySQL`: 2 - 6 failing logins to the listener (user 'replica', a near miss or another name; wrong or empty password; with / without TLS; with / without the server public key) against a fresh pull and again after a replica has logged in: the same client error both times, with a wrong password the same error whatever the user name, an empty password refused with ER_ACCESS_DENIED_ERROR (1045); the replica still logs in afterwards (Hrvoje's ticket 67, PBS-142, fixed upstream in ffdaf38 - a regression guard) | ✅ |
+| D74 | `rewriter_property_test::TranslatorKeepsEveryDependency`: `transaction_dependency_translator` (upstream PBS-180, b626301) against a history model over 1 - 60 steps (transactions with consecutive or gapped remote sequence numbers, remote / local rotations, reconnections keeping or discarding the last transaction): local sequence numbers continue the local file, and local last_committed is exactly the newest local transaction the remote last_committed (or an earlier connection / remote file / run before a gap) makes it wait for - never less (PBS-180), never more; `TranslatorKeepsDistanceInGapFreeFile` (a gap-free remote file keeps seq - lc, as the commit message says); `CollectorRewriteFlowIsAccepted` now drives one translator per connection as collector_context does and checks every source dependency is kept across 1 - 3 source files and local rotations | ✅ (passes in #50) |
+| D75 | `rewriter_property_test::TranslatorRejectsNonIncreasingSequenceNumber` (a remote sequence_number not above the previous one in the same remote file, also across a local rotation, or a last_committed not below it: std::logic_error, the translator does not advance; a new remote file / connection accepts 1 again) and `RewriteRejectsRepeatedSequenceNumber` (a GTID event rewritten twice, or an earlier one of the same remote file, through one translator is refused: the part of Hrvoje's ticket 81 that PBS-180 fixed) | ✅ (passes in #50) |
+| D76 | `mysql_property_test::ListenerLoginFailureRevealsNoUserNameMySQL`: 2 - 6 failing logins to the listener (user 'replica', a near miss or another name; wrong or empty password; with / without TLS; with / without the server public key) against a fresh pull and again after a replica has logged in: the same client error both times, with a wrong password the same error whatever the user name, an empty password refused with ER_ACCESS_DENIED_ERROR (1045); the replica still logs in afterwards (Hrvoje's ticket 67, PBS-142, fixed upstream in ffdaf38 - a regression guard) | ✅ (passes in #50) |
 | D9 | `PurgeOnServerMySQL`: `PURGE BINARY LOGS TO` before / after the storage got the binlogs; fetch succeeds exactly when the server still has what the storage needs (position: its newest binlog; GTID: gtid_purged covered; empty storage), else exits 1 leaving the storage unchanged | ✅ |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
@@ -978,6 +978,27 @@ First run with upstream PBS-140 (a95936c / dd29e75: the listener matches the han
 - PBT-086 - PBT-094 fail again as in #48.
 - Possibly fixed (kept open, not drawn this run): PBT-069 (failover row), PBT-032 (`MalformedArgumentsAreRejected`, failed in #48), PBT-035, PBT-050 (IdleDump row; the rotation row still fails).
 - Changed messages: `ListDuringPullIsConsistentMySQL` matched PBT-042 ("list during pull failed") instead of PBT-053 (#48); PBT-040 fails again after passing in #48.
+
+### Jenkins run #50 (asan_gcc14-ubsan, PS 8.4.10-10, 931e310 on upstream ffdaf38)
+
+- 263 properties: 174 passed, 89 failed, all of them known. No new issues and no regressions.
+- This is the first run with upstream PBS-180 (b626301) and PBS-142 (ffdaf38).
+  - The rewriter properties adapted to the translator pass. CollectorRewriteFlowIsAccepted still fails, first on PBT-022, as before.
+  - The storage model with the restored last sequence number passes: StorageMatchesModel, EncryptedStorageMatchesModel and StorageMatchesModelOnS3.
+- D74 passes: TranslatorKeepsEveryDependency and TranslatorKeepsDistanceInGapFreeFile.
+- D75 passes: TranslatorRejectsNonIncreasingSequenceNumber and RewriteRejectsRepeatedSequenceNumber. This guards the part of Hrvoje's ticket 81 that PBS-180 fixed. PBT-074 still fails, so it stays open.
+- D76 passes: ListenerLoginFailureRevealsNoUserNameMySQL, 10 cases. Hrvoje's ticket 67 (PBS-142) is fixed and guarded.
+- Failing again after "possibly fixed" in #49:
+  - PBT-032: MalformedArgumentsAreRejected, an invalid ISO timestamp accepted.
+  - PBT-035: ServerRestartDuringPullMySQL, the same `storage::open_binlog()` assertion, now at storage.cpp:141.
+  - Both depend on which input the run draws.
+- Possibly fixed, kept open, because their other rows still fail:
+  - PBT-069: FailoverPositionModeIsRefusedMySQL passed; SourceChangeIsNotFollowedSilentlyMySQL fails.
+  - PBT-050: IdleDumpSendsHeartbeatsMySQL passed; HeartbeatsContinueAfterRotationMySQL fails.
+- Changed messages:
+  - ListDuringPullIsConsistentMySQL matched PBT-053 ("pull exited on its own"), as in #48. In #49 it matched PBT-042.
+  - PBT-040 failed on the server's binlog list rather than on the stored file contents.
+  - PBT-058 failed with 8.6 MB uploaded for 373 KB stored (checkpoint_size 4K).
 
 ### Manish's findings automated and his list retired (2026-11-30)
 
