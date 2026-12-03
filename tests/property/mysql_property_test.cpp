@@ -10874,3 +10874,57 @@ BOOST_AUTO_TEST_CASE(BinlogDataIsDurableBeforeItsMetadataMySQL) {
       },
       {.test_cases = 15U, .slow = true});
 }
+
+// ---------------------------------------------------------------------------
+// D77: checkpoint_interval with a quiet source (Hrvoje's ticket 94)
+// ---------------------------------------------------------------------------
+
+// README "storage.checkpoint_interval": complete transactions are written
+// to the storage at least that often. 'pull' (any mode, file or S3
+// storage, checkpoint_interval 1s, no checkpoint_size, a source read
+// timeout of 10 or 30 s so that no reconnect writes the buffer) follows a
+// source that commits, stays quiet for 0 - 3000 ms, commits a burst of
+// 1 - 3 transactions and then stays quiet: 4 s (the interval + 3 s) after
+// the last commit, with pull still running, the storage holds every
+// transaction of the source. storage::write_event() is the only place that
+// checks the interval, so a transaction that arrives less than the interval
+// after the last checkpoint stays buffered until the next event or the read
+// timeout (Hrvoje's ticket 94, PBS-167; in rewrite mode the source's ROTATE
+// stays buffered too).
+BOOST_AUTO_TEST_CASE(QuietSourceTransactionIsCheckpointedMySQL) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        server_session server;
+        start_case(tc, server);
+        auto options{draw_options(tc)};
+        options.checkpoint_size.reset();
+        options.checkpoint_interval = "1s";
+        options.read_timeout =
+            tc.draw("read_timeout", gs::sampled_from<unsigned>({10U, 30U}));
+        options.s3 = (tc.draw("s3", gs::integers<int>({.min_value = 0, .max_value = 3})) == 0) &&
+                     s3_available();
+        const auto quiet_ms{tc.draw(
+            "quiet_ms", gs::sampled_from<std::uint64_t>({0U, 300U, 800U, 1500U, 3000U}))};
+        const auto burst{tc.draw("burst", gs::integers<int>({.min_value = 1, .max_value = 3}))};
+        pbt::note(tc, "binlog_server: " + describe(options) + ", read_timeout " +
+                          std::to_string(*options.read_timeout) + " s; source: 1 insert, pull, " +
+                          std::to_string(quiet_ms) + " ms quiet, " + std::to_string(burst) +
+                          " insert(s), quiet");
+        const auto storage{make_storage(options)};
+        apply_all(tc, server.sql, {operation{.kind = op_kind::insert_rows, .count = 1}});
+        pull_process pull{tc, *storage};
+        wait_ms(2000U);
+        pull.require_running();
+        wait_ms(quiet_ms);
+        for (int i{0}; i < burst; ++i) {
+          apply_all(tc, server.sql, {operation{.kind = op_kind::insert_rows, .count = 1}});
+        }
+        // checkpoint_interval 1 s + 3 s for pull to receive and write
+        wait_ms(4000U);
+        pull.require_running();
+        pbt::note(tc, "4 s after the source's last commit (pull running):");
+        require_storage_matches_server(tc, server.sql, server.info, *storage);
+        pull.stop();
+      },
+      {.test_cases = 20U, .slow = true});
+}

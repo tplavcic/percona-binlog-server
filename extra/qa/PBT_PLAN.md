@@ -265,6 +265,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D74 | `rewriter_property_test::TranslatorKeepsEveryDependency`: `transaction_dependency_translator` (upstream PBS-180, b626301) against a history model over 1 - 60 steps (transactions with consecutive or gapped remote sequence numbers, remote / local rotations, reconnections keeping or discarding the last transaction): local sequence numbers continue the local file, and local last_committed is exactly the newest local transaction the remote last_committed (or an earlier connection / remote file / run before a gap) makes it wait for - never less (PBS-180), never more; `TranslatorKeepsDistanceInGapFreeFile` (a gap-free remote file keeps seq - lc, as the commit message says); `CollectorRewriteFlowIsAccepted` now drives one translator per connection as collector_context does and checks every source dependency is kept across 1 - 3 source files and local rotations | ✅ (passes in #50) |
 | D75 | `rewriter_property_test::TranslatorRejectsNonIncreasingSequenceNumber` (a remote sequence_number not above the previous one in the same remote file, also across a local rotation, or a last_committed not below it: std::logic_error, the translator does not advance; a new remote file / connection accepts 1 again) and `RewriteRejectsRepeatedSequenceNumber` (a GTID event rewritten twice, or an earlier one of the same remote file, through one translator is refused: the part of Hrvoje's ticket 81 that PBS-180 fixed) | ✅ (passes in #50) |
 | D76 | `mysql_property_test::ListenerLoginFailureRevealsNoUserNameMySQL`: 2 - 6 failing logins to the listener (user 'replica', a near miss or another name; wrong or empty password; with / without TLS; with / without the server public key) against a fresh pull and again after a replica has logged in: the same client error both times, with a wrong password the same error whatever the user name, an empty password refused with ER_ACCESS_DENIED_ERROR (1045); the replica still logs in afterwards (Hrvoje's ticket 67, PBS-142, fixed upstream in ffdaf38 - a regression guard) | ✅ (passes in #50) |
+| D77 | `mysql_property_test::QuietSourceTransactionIsCheckpointedMySQL`: pull (any mode, file or S3, checkpoint_interval 1s, source read_timeout 10 / 30 s) follows a source that commits, stays quiet 0 - 3000 ms, commits 1 - 3 transactions and stays quiet: 4 s after the last commit, pull still running, the storage holds every source transaction (Hrvoje's ticket 94, PBS-167) | ✅ (PBT-096, first run pending) |
 | D9 | `PurgeOnServerMySQL`: `PURGE BINARY LOGS TO` before / after the storage got the binlogs; fetch succeeds exactly when the server still has what the storage needs (position: its newest binlog; GTID: gtid_purged covered; empty storage), else exits 1 leaving the storage unchanged | ✅ |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
@@ -1029,3 +1030,14 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
 ## 6. Open questions
 
 See the hand-over message; the answers will be folded in here.
+
+### Hrvoje's ticket 94 automated (2026-12-03, pbt-auto/2026-12-03)
+
+- No upstream change (percona/main still ffdaf38).
+- Added D77 `QuietSourceTransactionIsCheckpointedMySQL` (H#94, PBS-167):
+  `storage::write_event()` is the only place that checks
+  `checkpoint_interval`, so a transaction that arrives less than the
+  interval after the last checkpoint stays in the event buffer while the
+  source is quiet. The property uses a long source read_timeout (10 / 30 s)
+  so that pull's reconnect does not write the buffer. Expected to fail:
+  known_bugs row PBT-096 (medium), "First run pending."
