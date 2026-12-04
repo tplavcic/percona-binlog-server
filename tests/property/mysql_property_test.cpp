@@ -83,7 +83,9 @@
 
 #include <zlib.h>
 
+#include <openssl/err.h>
 #include <openssl/evp.h>
+#include <openssl/ssl.h>
 
 #include <boost/test/unit_test.hpp>
 
@@ -10927,4 +10929,252 @@ BOOST_AUTO_TEST_CASE(QuietSourceTransactionIsCheckpointedMySQL) {
         pull.stop();
       },
       {.test_cases = 20U, .slow = true});
+}
+
+// ---------------------------------------------------------------------------
+// D78: the listener negotiates only TLSv1.2 / TLSv1.3, whatever the host's
+// OpenSSL policy allows (Hrvoje's ticket 77, PBS-153, fixed upstream in
+// 25cadfc - a regression guard)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+bool read_exactly(int socket_fd, std::string &buffer, std::size_t size) {
+  buffer.resize(size);
+  std::size_t done{0U};
+  while (done < size) {
+    const auto received{::recv(socket_fd, buffer.data() + done, size - done, 0)};
+    if (received <= 0) {
+      return false;
+    }
+    done += static_cast<std::size_t>(received);
+  }
+  return true;
+}
+
+struct legacy_tls_outcome {
+  std::string protocol;  // negotiated; empty: no TLS session
+  std::string error;
+};
+
+// a raw MySQL client: reads the listener's greeting, sends the SSL request
+// (CLIENT_SSL) and starts a TLS handshake that offers exactly 'version'
+// (security level 0, so the client itself allows TLSv1 / TLSv1.1 and SHA-1)
+legacy_tls_outcome try_listener_tls_version(int version) {
+  legacy_tls_outcome outcome;
+  const int socket_fd{::socket(AF_INET, SOCK_STREAM, 0)};
+  if (socket_fd < 0) {
+    throw std::runtime_error{"socket failed"};
+  }
+  timeval timeout{.tv_sec = 10, .tv_usec = 0};
+  ::setsockopt(socket_fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout);
+  ::setsockopt(socket_fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof timeout);
+  sockaddr_in address{};
+  address.sin_family = AF_INET;
+  address.sin_port = htons(listener_port());
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  SSL_CTX *context{nullptr};
+  SSL *session{nullptr};
+  [&]() {
+    if (::connect(socket_fd, reinterpret_cast<const sockaddr *>(&address),
+                  sizeof address) != 0) {
+      outcome.error = "cannot connect to the listener";
+      return;
+    }
+    std::string header;
+    std::string greeting;
+    if (!read_exactly(socket_fd, header, 4U)) {
+      outcome.error = "no greeting";
+      return;
+    }
+    const auto length{static_cast<std::size_t>(static_cast<unsigned char>(header[0])) |
+                      (static_cast<std::size_t>(static_cast<unsigned char>(header[1])) << 8U) |
+                      (static_cast<std::size_t>(static_cast<unsigned char>(header[2])) << 16U)};
+    if (!read_exactly(socket_fd, greeting, length)) {
+      outcome.error = "truncated greeting";
+      return;
+    }
+    // protocol version, server version\0, connection id (4), auth data (8),
+    // filler (1), capability flags (lower 2 bytes)
+    const auto version_end{greeting.find('\0', 1U)};
+    if (greeting.empty() || greeting[0] != '\x0a' || version_end == std::string::npos ||
+        greeting.size() < version_end + 1U + 4U + 8U + 1U + 2U) {
+      outcome.error = "malformed greeting";
+      return;
+    }
+    const auto capabilities_at{version_end + 1U + 4U + 8U + 1U};
+    const auto capabilities{
+        static_cast<unsigned>(static_cast<unsigned char>(greeting[capabilities_at])) |
+        (static_cast<unsigned>(static_cast<unsigned char>(greeting[capabilities_at + 1U])) << 8U)};
+    constexpr std::uint32_t client_long_password{0x1U};
+    constexpr std::uint32_t client_protocol_41{0x200U};
+    constexpr std::uint32_t client_ssl{0x800U};
+    constexpr std::uint32_t client_secure_connection{0x8000U};
+    constexpr std::uint32_t client_plugin_auth{0x80000U};
+    if ((capabilities & client_ssl) == 0U) {
+      outcome.error = "the greeting does not offer CLIENT_SSL";
+      return;
+    }
+    const std::uint32_t flags{client_long_password | client_protocol_41 | client_ssl |
+                              client_secure_connection | client_plugin_auth};
+    const std::uint32_t max_packet{16U * 1024U * 1024U};
+    std::string request(4U + 32U, '\0');
+    request[0] = '\x20';  // payload length 32
+    request[3] = '\x01';  // sequence id
+    for (std::size_t i{0U}; i < 4U; ++i) {
+      request[4U + i] = static_cast<char>((flags >> (8U * i)) & 0xFFU);
+      request[8U + i] = static_cast<char>((max_packet >> (8U * i)) & 0xFFU);
+    }
+    request[12] = static_cast<char>(255);  // utf8mb4_0900_ai_ci
+    if (::send(socket_fd, request.data(), request.size(), MSG_NOSIGNAL) !=
+        static_cast<ssize_t>(request.size())) {
+      outcome.error = "cannot send the SSL request";
+      return;
+    }
+    context = ::SSL_CTX_new(::TLS_client_method());
+    if (context == nullptr) {
+      throw std::runtime_error{"SSL_CTX_new failed"};
+    }
+    ::SSL_CTX_set_security_level(context, 0);
+    ::SSL_CTX_set_cipher_list(context, "DEFAULT:@SECLEVEL=0");
+    ::SSL_CTX_set_min_proto_version(context, version);
+    ::SSL_CTX_set_max_proto_version(context, version);
+    ::SSL_CTX_set_verify(context, SSL_VERIFY_NONE, nullptr);
+    session = ::SSL_new(context);
+    if (session == nullptr) {
+      throw std::runtime_error{"SSL_new failed"};
+    }
+    ::SSL_set_fd(session, socket_fd);
+    ::ERR_clear_error();
+    if (::SSL_connect(session) == 1) {
+      outcome.protocol = ::SSL_get_version(session);
+      return;
+    }
+    const auto code{::ERR_get_error()};
+    std::array<char, 256> text{};
+    ::ERR_error_string_n(code, text.data(), text.size());
+    outcome.error = code == 0U ? std::string{"handshake failed (connection closed)"}
+                               : std::string{text.data()};
+  }();
+  if (session != nullptr) {
+    ::SSL_free(session);
+  }
+  if (context != nullptr) {
+    ::SSL_CTX_free(context);
+  }
+  ::close(socket_fd);
+  return outcome;
+}
+
+// an OpenSSL configuration like a host's legacy crypto policy: TLSv1 and
+// security level 0 allowed by default
+fs::path legacy_openssl_conf(const fs::path &directory) {
+  const auto path{directory / "openssl-legacy.cnf"};
+  std::ofstream out{path};
+  out << "openssl_conf = default_conf\n\n[default_conf]\nssl_conf = ssl_sect\n\n"
+         "[ssl_sect]\nsystem_default = system_default_sect\n\n"
+         "[system_default_sect]\nMinProtocol = TLSv1\nCipherString = DEFAULT:@SECLEVEL=0\n";
+  return path;
+}
+
+} // namespace
+
+// pull with replication_source.ssl (the test PKI's certificate), started
+// with the host's OpenSSL configuration or with a legacy one (OPENSSL_CONF:
+// MinProtocol = TLSv1, SECLEVEL 0). 1 - 4 raw clients each offer exactly
+// one of TLSv1, TLSv1.1, TLSv1.2, TLSv1.3 after the SSL request: like a
+// MySQL server, the listener completes the handshake for TLSv1.2 / TLSv1.3
+// only (with the offered version) and refuses the older ones in either
+// configuration (before PBS-153 the legacy policy let TLSv1 / TLSv1.1
+// through). pull keeps running and a normal dump with ssl-mode required
+// still receives exactly the stored events, encrypted.
+BOOST_AUTO_TEST_CASE(ListenerRefusesLegacyTlsVersionsMySQL) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        server_session server;
+        start_case(tc, server);
+        auto options{draw_options(tc)};
+        const auto dir{tls_dir()};
+        options.listener_certificate = std::pair{(dir / "server-cert.pem").string(),
+                                                 (dir / "server-key.pem").string()};
+        const bool legacy_policy{tc.draw("legacy_openssl_policy", gs::booleans())};
+        const std::map<std::string, int> versions{{"TLSv1", TLS1_VERSION},
+                                                  {"TLSv1.1", TLS1_1_VERSION},
+                                                  {"TLSv1.2", TLS1_2_VERSION},
+                                                  {"TLSv1.3", TLS1_3_VERSION}};
+        const auto attempts{tc.draw(
+            "client_tls_versions",
+            gs::vectors(gs::sampled_from<std::string>({"TLSv1", "TLSv1.1", "TLSv1.2", "TLSv1.3"}),
+                        {.min_size = 1U, .max_size = 4U}))};
+        std::string attempts_text;
+        for (const auto &attempt : attempts) {
+          attempts_text += (attempts_text.empty() ? "" : ", ") + attempt;
+        }
+        pbt::note(tc, "binlog_server: " + describe(options) +
+                          "; listener: certificate; OpenSSL policy of pull: " +
+                          (legacy_policy ? "legacy (MinProtocol TLSv1, SECLEVEL 0)" : "host") +
+                          "; clients offer: " + attempts_text);
+        const auto storage{make_storage(options)};
+        apply_all(tc, server.sql, {operation{.kind = op_kind::insert_rows, .count = 2}});
+        fetch(tc, *storage);
+        const auto events{stored_events_of(tc, *storage)};
+        std::vector<const stored_event *> expected;
+        for (const auto &event : events) {
+          expected.push_back(&event);
+        }
+        std::optional<pull_process> pull;
+        {
+          std::optional<scoped_environment> openssl_conf;
+          if (legacy_policy) {
+            openssl_conf.emplace("OPENSSL_CONF",
+                                 legacy_openssl_conf(storage->directory.path()).string());
+          }
+          pull.emplace(tc, *storage);
+        }
+        pull->wait_until_listening();
+        std::vector<std::pair<std::string, legacy_tls_outcome>> results;
+        for (const auto &attempt : attempts) {
+          results.emplace_back(attempt, try_listener_tls_version(versions.at(attempt)));
+          const auto &outcome{results.back().second};
+          pbt::note(tc, attempt + ": " +
+                            (outcome.protocol.empty() ? "refused (" + outcome.error + ")"
+                                                      : "negotiated " + outcome.protocol));
+        }
+        pull->require_running();
+        const auto dump{run_dump({.port = listener_port(),
+                                  .file = events.front().file,
+                                  .position = 4U,
+                                  .ssl_mode = SSL_MODE_REQUIRED,
+                                  .ssl_ca = (dir / "ca.pem").string()})};
+        pbt::note(tc, std::string{"dump with ssl-mode required: "} +
+                          (dump.connected ? "connected" : "not connected") +
+                          (dump.cipher.empty() ? "" : ", cipher " + dump.cipher) +
+                          (dump.error.empty() ? "" : ", " + dump.error));
+        pull->require_running();
+        const auto log{log_tail(*storage)};
+        pull->stop();
+        for (const auto &[attempt, outcome] : results) {
+          const bool modern{attempt == "TLSv1.2" || attempt == "TLSv1.3"};
+          if (modern) {
+            if (outcome.protocol != attempt) {
+              pbt::note(tc, "binlog_server log:" + log);
+            }
+            pbt::require(outcome.protocol == attempt,
+                         "a client offering only " + attempt +
+                             " did not get a TLS session: " + outcome.error);
+          } else {
+            if (!outcome.protocol.empty()) {
+              pbt::note(tc, "binlog_server log:" + log);
+            }
+            pbt::require(outcome.protocol.empty(),
+                         "the listener negotiated " + outcome.protocol +
+                             " with a client offering only " + attempt);
+          }
+        }
+        pbt::require(dump.connected && dump.error.empty(),
+                     "the dump with ssl-mode required failed: " + dump.error);
+        pbt::require(!dump.cipher.empty(), "the dump with ssl-mode required is not encrypted");
+        require_same_events(tc, dump, expected, "dump");
+      },
+      {.test_cases = 15U, .slow = true});
 }

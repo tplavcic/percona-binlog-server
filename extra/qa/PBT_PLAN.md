@@ -266,6 +266,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D75 | `rewriter_property_test::TranslatorRejectsNonIncreasingSequenceNumber` (a remote sequence_number not above the previous one in the same remote file, also across a local rotation, or a last_committed not below it: std::logic_error, the translator does not advance; a new remote file / connection accepts 1 again) and `RewriteRejectsRepeatedSequenceNumber` (a GTID event rewritten twice, or an earlier one of the same remote file, through one translator is refused: the part of Hrvoje's ticket 81 that PBS-180 fixed) | ✅ (passes in #50) |
 | D76 | `mysql_property_test::ListenerLoginFailureRevealsNoUserNameMySQL`: 2 - 6 failing logins to the listener (user 'replica', a near miss or another name; wrong or empty password; with / without TLS; with / without the server public key) against a fresh pull and again after a replica has logged in: the same client error both times, with a wrong password the same error whatever the user name, an empty password refused with ER_ACCESS_DENIED_ERROR (1045); the replica still logs in afterwards (Hrvoje's ticket 67, PBS-142, fixed upstream in ffdaf38 - a regression guard) | ✅ (passes in #50) |
 | D77 | `mysql_property_test::QuietSourceTransactionIsCheckpointedMySQL`: pull (any mode, file or S3, checkpoint_interval 1s, source read_timeout 10 / 30 s) follows a source that commits, stays quiet 0 - 3000 ms, commits 1 - 3 transactions and stays quiet: 4 s after the last commit, pull still running, the storage holds every source transaction (Hrvoje's ticket 94, PBS-167) | ✅ (PBT-096) |
+| D78 | `mysql_property_test::ListenerRefusesLegacyTlsVersionsMySQL`: pull with `replication_source.ssl`, started with the host's OpenSSL configuration or a legacy one (OPENSSL_CONF: MinProtocol TLSv1, SECLEVEL 0); 1 - 4 raw clients send the SSL request and offer exactly one of TLSv1 / TLSv1.1 / TLSv1.2 / TLSv1.3: only TLSv1.2 / TLSv1.3 are negotiated (the offered version), pull keeps running and a dump with ssl-mode required still receives the stored events encrypted (Hrvoje's ticket 77, PBS-153, fixed upstream in 25cadfc - a regression guard) | ⏳ first run pending |
 | D9 | `PurgeOnServerMySQL`: `PURGE BINARY LOGS TO` before / after the storage got the binlogs; fetch succeeds exactly when the server still has what the storage needs (position: its newest binlog; GTID: gtid_purged covered; empty storage), else exits 1 leaving the storage unchanged | ✅ |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
@@ -1047,6 +1048,23 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
   - PBT-069: FailoverPositionModeIsRefusedMySQL passed; SourceChangeIsNotFollowedSilentlyMySQL fails.
   - PBT-050: IdleDumpSendsHeartbeatsMySQL passed; HeartbeatsContinueAfterRotationMySQL fails.
 - Changed messages (same issues, other counterexamples): PBT-040 failed on the stored file contents again (in #50 on the binlog list); PBT-058 uploaded 10.3 MB for 570 KB stored; PBT-060 failed with a 16.8 MB event; PBT-028's overflow is reported at chrono.h:702; PBT-089 with "162.21.172".
+
+### Upstream PBS-153 guarded (2026-12-04, pbt-auto/2026-12-04)
+
+- Upstream percona/main ffdaf38..25cadfc: PBS-153 (Hrvoje's ticket 77, low):
+  the listener's SSL/TLS context now sets no_sslv2 / no_sslv3 / no_tlsv1 /
+  no_tlsv1_1, so only TLSv1.2 / TLSv1.3 can be negotiated whatever the
+  host's OpenSSL policy. Cipher suites are still left to the host policy
+  (boost::asio::ssl::context cannot set them); that part of H#77 stays
+  open, and no property covers it.
+- No existing property is affected: D25 / D76 clients use libmysqlclient,
+  which only offers TLSv1.2 / TLSv1.3.
+- Added D78 `ListenerRefusesLegacyTlsVersionsMySQL`: a raw MySQL client
+  (greeting, SSL request, OpenSSL handshake at security level 0 with one
+  fixed protocol version), against pull started with the host's or a legacy
+  OpenSSL configuration (OPENSSL_CONF). The test binary now also links
+  OpenSSL::SSL. A refused legacy version can also come from the client's
+  own OpenSSL build; the log note shows the error text.
 
 ## 6. Open questions
 

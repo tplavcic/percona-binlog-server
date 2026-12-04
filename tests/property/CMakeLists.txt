@@ -194,7 +194,7 @@ if(TARGET pbs_test_binsrv)
   # extra/qa/mysqld.sh); properties named *MySQL
   pbs_add_property_test(mysql_property_test
     SOURCES mysql_property_test.cpp
-    LIBRARIES pbs_test_binsrv MySQL::client ZLIB::ZLIB OpenSSL::Crypto
+    LIBRARIES pbs_test_binsrv MySQL::client ZLIB::ZLIB OpenSSL::SSL OpenSSL::Crypto
   )
   # D61: an LD_PRELOAD library that records the fsync / rename calls of
   # binlog_server; without sanitizers, as it is loaded before their runtime
