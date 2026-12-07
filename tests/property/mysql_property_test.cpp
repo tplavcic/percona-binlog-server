@@ -11527,3 +11527,92 @@ BOOST_AUTO_TEST_CASE(RewriteGeneratedEventsCarryReplicatedTimestampsMySQL) {
       },
       {.test_cases = 20U, .slow = true});
 }
+
+// ---------------------------------------------------------------------------
+// D81: rewrite.file_size across pull reconnects (rest of PBT-076)
+// ---------------------------------------------------------------------------
+
+// README: in rewrite mode the utility "will change to a new binary log file
+// when the size of the previous one reaches the specified value". Since
+// PBS-165 every run starts a new binlog (D50 passes), but a reconnect
+// within one pull - after read_timeout in a quiet period (read_timeout 1 s,
+// idle_time 1 s here) or after the source dropped the connection - still
+// continues the current binlog (collector_context: a fresh reader context
+// and can_continue_current_binlog()). One pull, file_size 1K / 4K, 2 - 8
+// batches of 1 - 2 rows of 600 - 5000 bytes, each followed by a reconnect
+// (a quiet period of 2.5 s, or the server killing pull's dump thread): no
+// transaction but a binlog's first starts at or beyond file_size, and after
+// SIGTERM the storage holds the server's transactions.
+BOOST_AUTO_TEST_CASE(RewriteFileSizeIsHonouredAcrossPullReconnectsMySQL) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        server_session server;
+        start_case(tc, server);
+        auto options{draw_options(tc, true)};
+        options.rewrite_file_size =
+            tc.draw("file_size", gs::sampled_from<std::string>({"1K", "4K"}));
+        const std::uint64_t file_size{*options.rewrite_file_size == "1K" ? 1024U : 4096U};
+        pbt::note(tc, "binlog_server: " + describe(options));
+        const auto storage{make_storage(options)};
+        pull_process pull{tc, *storage};
+        const auto batches{tc.draw("batches", gs::integers<std::size_t>(
+                                                  {.min_value = 2U, .max_value = 8U}))};
+        for (std::size_t batch{0U}; batch < batches; ++batch) {
+          const auto per_batch{tc.draw("transactions", gs::integers<std::size_t>(
+                                                           {.min_value = 1U, .max_value = 2U}))};
+          std::vector<operation> workload;
+          for (std::size_t t{0U}; t < per_batch; ++t) {
+            workload.push_back(operation{
+                .kind = op_kind::large_row,
+                .size = tc.draw("row_size", gs::sampled_from<std::size_t>({600U, 2000U, 5000U}))});
+          }
+          pbt::note(tc, "batch " + std::to_string(batch + 1U) + ":");
+          apply_all(tc, server.sql, workload);
+          wait_until_pull_caught_up(tc, server.sql, pull);
+          const auto reconnect{tc.draw("reconnect", gs::sampled_from<std::string>(
+                                                        {"quiet", "kill_dump"}))};
+          if (reconnect == "quiet") {
+            pbt::note(tc, "  quiet 2500 ms (read_timeout: pull reconnects)");
+            wait_ms(2500U);
+          } else {
+            pbt::note(tc, "  the server kills pull's dump thread");
+            kill_dump_threads(server.sql);
+            wait_ms(300U);
+          }
+          pull.require_running();
+        }
+        wait_until_pull_caught_up(tc, server.sql, pull);
+        pull.require_running();
+        pull.stop();
+        std::string sizes;
+        std::string late;
+        const auto listing{list(tc, *storage)};
+        for (const auto &item : listing.at("result").as_array()) {
+          const std::string name{item.at("name").as_string()};
+          const auto data{storage->plaintext(name)};
+          sizes += name + "(" + std::to_string(data.size()) + ") ";
+          if (data.size() <= 4U) {
+            continue;
+          }
+          const auto walked{walk(data, "stored " + name)};
+          bool first_transaction{true};
+          for (std::size_t i{0U}; i < walked.types.size(); ++i) {
+            const auto type{walked.types[i]};
+            if (type != gtid_event && type != gtid_tagged_event && type != anonymous_gtid_event) {
+              continue;
+            }
+            if (!first_transaction && walked.offsets[i] >= file_size && late.empty()) {
+              late = name + ":" + std::to_string(walked.offsets[i]);
+            }
+            first_transaction = false;
+          }
+        }
+        pbt::note(tc, "stored: " + sizes);
+        pbt::require(late.empty(), "a transaction starts at " + late +
+                                       ", at or beyond rewrite.file_size " +
+                                       std::to_string(file_size) +
+                                       " (the binlog was not rotated across a pull reconnect)");
+        require_storage_matches_server(tc, server.sql, server.info, *storage);
+      },
+      {.test_cases = 15U, .slow = true});
+}
