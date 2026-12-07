@@ -1,30 +1,30 @@
 {
  "run": {
-  "run_id": "20261207-072011-asan_gcc14-ubsan",
-  "started": "2026-12-07T07:20:22",
-  "finished": "2026-12-07T10:16:27",
-  "duration_s": 10564.630891114,
+  "run_id": "20261207-142825-asan_gcc14-ubsan",
+  "started": "2026-12-07T14:28:36",
+  "finished": "2026-12-07T17:35:13",
+  "duration_s": 11197.572945943,
   "variant": "asan_gcc14-ubsan",
   "build_preset": "asan_gcc14",
   "sanitizers": "undefined",
-  "git_revision": "91f13bb0559458a9cba0f5e73d90a4a4dfcc0d12",
+  "git_revision": "2da6a8396fe503d5a153b05ec06714de6b8da193",
   "git_branch": "pbt-init-tomislav",
   "git_dirty": false,
-  "host": "Jenkins ps80, build #53"
+  "host": "Jenkins ps80, build #54"
  },
  "totals": {
-  "total": 267,
+  "total": 268,
   "passed": 179,
-  "failed": 88,
+  "failed": 89,
   "errors": 0,
   "new_issues": 0,
-  "known_issues": 88,
+  "known_issues": 89,
   "regressions": 0,
   "possibly_fixed": 4,
   "known_by_severity": {
    "high": 19,
    "medium": 32,
-   "low": 37,
+   "low": 38,
    "unknown": 0
   }
  },
@@ -45,7 +45,7 @@
     {
      "test": "gtid_set_property_test::ParseRejectsTrailingGarbage",
      "message": "PROPERTY VIOLATED: GTID set text with trailing garbage must be rejected     expected exception: std::invalid_argument     actual: no exception",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/gtid_set_property_test/ParseRejectsTrailingGarbage.log)\n\n--- Failure: ParseRejectsTrailingGarbage (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:525) ---\nFalsified after 1 test case (0 discarded):\n\n  auto spec = std::vector<pbt::gtid_model::element>{{11111111-aaaa-1111-aaaa-111111111111:1-1}};\n  auto lead = std::string(\"\");\n  auto first = std::string(\"x\");\n  auto rest = std::string(\"\");\n  text = '11111111-aaaa-1111-aaaa-111111111111:1x'\n\nException: pbt::property_violation: PROPERTY VIOLATED: GTID set text with trailing garbage must be rejected\n    expected exception: std::invalid_argument\n    actual: no exception",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/gtid_set_property_test/ParseRejectsTrailingGarbage.log)\n\n--- Failure: ParseRejectsTrailingGarbage (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:525) ---\nFalsified after 1 test case (0 discarded):\n\n  auto spec = std::vector<pbt::gtid_model::element>{{11111111-aaaa-1111-aaaa-111111111111:1-1}};\n  auto lead = std::string(\"\");\n  auto first = std::string(\"x\");\n  auto rest = std::string(\"\");\n  text = '11111111-aaaa-1111-aaaa-111111111111:1x'\n\nException: pbt::property_violation: PROPERTY VIOLATED: GTID set text with trailing garbage must be rejected\n    expected exception: std::invalid_argument\n    actual: no exception",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/gtid_set_property_test --run_test=ParseRejectsTrailingGarbage",
      "duration": 0
     }
@@ -70,7 +70,7 @@
     {
      "test": "gtid_set_property_test::ParseRejectsOutOfRangeGno",
      "message": "PROPERTY VIOLATED: GTID set text with an out-of-range gno must be rejected     expected exception: std::invalid_argument     actual: no exception",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/gtid_set_property_test/ParseRejectsOutOfRangeGno.log)\n\n--- Failure: ParseRejectsOutOfRangeGno (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:550) ---\nFalsified after 1 test case (0 discarded):\n\n  auto tsid = 11111111-aaaa-1111-aaaa-111111111111;\n  auto bad_gno = std::string(\"9223372036854775808\");\n  auto position = 2;\n  text = '11111111-aaaa-1111-aaaa-111111111111:1-9223372036854775808'\n\nException: pbt::property_violation: PROPERTY VIOLATED: GTID set text with an out-of-range gno must be rejected\n    expected exception: std::invalid_argument\n    actual: no exception",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/gtid_set_property_test/ParseRejectsOutOfRangeGno.log)\n\n--- Failure: ParseRejectsOutOfRangeGno (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:550) ---\nFalsified after 1 test case (0 discarded):\n\n  auto tsid = 11111111-aaaa-1111-aaaa-111111111111;\n  auto bad_gno = std::string(\"9223372036854775808\");\n  auto position = 2;\n  text = '11111111-aaaa-1111-aaaa-111111111111:1-9223372036854775808'\n\nException: pbt::property_violation: PROPERTY VIOLATED: GTID set text with an out-of-range gno must be rejected\n    expected exception: std::invalid_argument\n    actual: no exception",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/gtid_set_property_test --run_test=ParseRejectsOutOfRangeGno",
      "duration": 0
     }
@@ -95,14 +95,14 @@
     {
      "test": "gtid_set_property_test::AddIntervalRejectsOutOfRangeUpperBound",
      "message": "PROPERTY VIOLATED: add_interval() with upper bound > 2^63-1 must be rejected     expected exception: std::invalid_argument     actual: no exception",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/gtid_set_property_test/AddIntervalRejectsOutOfRangeUpperBound.log)\n\n--- Failure: AddIntervalRejectsOutOfRangeUpperBound (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:646) ---\nFalsified after 1 test case (0 discarded):\n\n  auto tsid = 11111111-aaaa-1111-aaaa-111111111111;\n  auto lower = 1ul;\n  auto upper = 9223372036854775808ul;\n\nException: pbt::property_violation: PROPERTY VIOLATED: add_interval() with upper bound > 2^63-1 must be rejected\n    expected exception: std::invalid_argument\n    actual: no exception",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/gtid_set_property_test/AddIntervalRejectsOutOfRangeUpperBound.log)\n\n--- Failure: AddIntervalRejectsOutOfRangeUpperBound (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:646) ---\nFalsified after 1 test case (0 discarded):\n\n  auto tsid = 11111111-aaaa-1111-aaaa-111111111111;\n  auto lower = 1ul;\n  auto upper = 9223372036854775808ul;\n\nException: pbt::property_violation: PROPERTY VIOLATED: add_interval() with upper bound > 2^63-1 must be rejected\n    expected exception: std::invalid_argument\n    actual: no exception",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/gtid_set_property_test --run_test=AddIntervalRejectsOutOfRangeUpperBound",
      "duration": 0
     },
     {
      "test": "gtid_set_property_test::SubtractIntervalRejectsOutOfRangeUpperBound",
      "message": "PROPERTY VIOLATED: subtract_interval() with upper bound > 2^63-1 must be rejected     expected exception: std::invalid_argument     actual: no exception",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/gtid_set_property_test/SubtractIntervalRejectsOutOfRangeUpperBound.log)\n\n--- Failure: SubtractIntervalRejectsOutOfRangeUpperBound (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:669) ---\nFalsified after 1 test case (0 discarded):\n\n  auto spec = std::vector<pbt::gtid_model::element>{};\n  auto tsid = 11111111-aaaa-1111-aaaa-111111111111;\n  auto lower = 1ul;\n  auto upper = 9223372036854775808ul;\n\nException: pbt::property_violation: PROPERTY VIOLATED: subtract_interval() with upper bound > 2^63-1 must be rejected\n    expected exception: std::invalid_argument\n    actual: no exception",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/gtid_set_property_test/SubtractIntervalRejectsOutOfRangeUpperBound.log)\n\n--- Failure: SubtractIntervalRejectsOutOfRangeUpperBound (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:669) ---\nFalsified after 1 test case (0 discarded):\n\n  auto spec = std::vector<pbt::gtid_model::element>{};\n  auto tsid = 11111111-aaaa-1111-aaaa-111111111111;\n  auto lower = 1ul;\n  auto upper = 9223372036854775808ul;\n\nException: pbt::property_violation: PROPERTY VIOLATED: subtract_interval() with upper bound > 2^63-1 must be rejected\n    expected exception: std::invalid_argument\n    actual: no exception",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/gtid_set_property_test --run_test=SubtractIntervalRejectsOutOfRangeUpperBound",
      "duration": 0
     }
@@ -127,8 +127,8 @@
    "failures": [
     {
      "test": "gtid_set_property_test::TagsAreCaseInsensitiveLikeMySQL",
-     "message": "PROPERTY VIOLATED: upper-case tag spelling must denote the same set     actual:   '3e11fa47-71ca-11e1-9e33-c80aa9429562:EG:24-54:FH6B_E6L:6-43'     expected: '3",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/gtid_set_property_test/TagsAreCaseInsensitiveLikeMySQL.log)\n\n--- Failure: TagsAreCaseInsensitiveLikeMySQL (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:482) ---\nFalsified after 1 test case (0 discarded):\n\n  auto spec = std::vector<pbt::gtid_model::element>{{11111111-aaaa-1111-aaaa-111111111111:a:1-1}};\n  upper-case spelling = '11111111-aaaa-1111-aaaa-111111111111:A:1'\n\nException: pbt::property_violation: PROPERTY VIOLATED: upper-case tag spelling must denote the same set\n    actual:   '11111111-aaaa-1111-aaaa-111111111111:A:1'\n    expected: '11111111-aaaa-1111-aaaa-111111111111:a:1'",
+     "message": "PROPERTY VIOLATED: upper-case tag spelling must denote the same set     actual:   '00000000-0000-0000-0000-000000000001:TAG_1:32767-929458408, 22222222-bbbb-222",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/gtid_set_property_test/TagsAreCaseInsensitiveLikeMySQL.log)\n\n--- Failure: TagsAreCaseInsensitiveLikeMySQL (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:482) ---\nFalsified after 1 test case (0 discarded):\n\n  auto spec = std::vector<pbt::gtid_model::element>{{11111111-aaaa-1111-aaaa-111111111111:a:1-1}};\n  upper-case spelling = '11111111-aaaa-1111-aaaa-111111111111:A:1'\n\nException: pbt::property_violation: PROPERTY VIOLATED: upper-case tag spelling must denote the same set\n    actual:   '11111111-aaaa-1111-aaaa-111111111111:A:1'\n    expected: '11111111-aaaa-1111-aaaa-111111111111:a:1'",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/gtid_set_property_test --run_test=TagsAreCaseInsensitiveLikeMySQL",
      "duration": 0
     }
@@ -153,7 +153,7 @@
     {
      "test": "gtid_set_property_test::DecodeZeroIntervalTsidIsConsistent",
      "message": "PROPERTY VIOLATED: decoded from malformed binary: str() output '11111111-aaaa-1111-aaaa-111111111111' cannot be parsed back: cannot parse GTID set",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/gtid_set_property_test/DecodeZeroIntervalTsidIsConsistent.log)\n\n--- Failure: DecodeZeroIntervalTsidIsConsistent (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:835) ---\nFalsified after 1 test case (0 discarded):\n\n  auto uuid = std::array<unsigned char, 16>{static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17)};\n  auto tag = std::string(\"\");\n  auto a = 1ul;\n  auto len = 1ul;\n  bytes = 010000000000000011111111aaaa1111aaaa1111111111110000000000000000\n\nException: pbt::property_violation: PROPERTY VIOLATED: decoded from malformed binary: str() output '11111111-aaaa-1111-aaaa-111111111111' cannot be parsed back: cannot parse GTID set",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/gtid_set_property_test/DecodeZeroIntervalTsidIsConsistent.log)\n\n--- Failure: DecodeZeroIntervalTsidIsConsistent (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:835) ---\nFalsified after 1 test case (0 discarded):\n\n  auto uuid = std::array<unsigned char, 16>{static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17)};\n  auto tag = std::string(\"\");\n  auto a = 1ul;\n  auto len = 1ul;\n  bytes = 010000000000000011111111aaaa1111aaaa1111111111110000000000000000\n\nException: pbt::property_violation: PROPERTY VIOLATED: decoded from malformed binary: str() output '11111111-aaaa-1111-aaaa-111111111111' cannot be parsed back: cannot parse GTID set",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/gtid_set_property_test --run_test=DecodeZeroIntervalTsidIsConsistent",
      "duration": 0
     }
@@ -179,28 +179,28 @@
     {
      "test": "gtid_set_property_test::DecodeRejectsAdjacentIntervals",
      "message": "PROPERTY VIOLATED: malformed encoding accepted (MySQL rejects it); decoded as '11111111-aaaa-1111-aaaa-111111111111:1-2'",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/gtid_set_property_test/DecodeRejectsAdjacentIntervals.log)\n\n--- Failure: DecodeRejectsAdjacentIntervals (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:863) ---\nFalsified after 1 test case (0 discarded):\n\n  auto uuid = std::array<unsigned char, 16>{static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17)};\n  auto tag = std::string(\"\");\n  auto a = 1ul;\n  auto len = 1ul;\n  bytes = 010000000000000011111111aaaa1111aaaa11111111111102000000000000000100000000000000020000000000000002000000000000000300000000000000\n\nException: pbt::property_violation: PROPERTY VIOLATED: malformed encoding accepted (MySQL rejects it); decoded as '11111111-aaaa-1111-aaaa-111111111111:1-2'",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/gtid_set_property_test/DecodeRejectsAdjacentIntervals.log)\n\n--- Failure: DecodeRejectsAdjacentIntervals (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:863) ---\nFalsified after 1 test case (0 discarded):\n\n  auto uuid = std::array<unsigned char, 16>{static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17)};\n  auto tag = std::string(\"\");\n  auto a = 1ul;\n  auto len = 1ul;\n  bytes = 010000000000000011111111aaaa1111aaaa11111111111102000000000000000100000000000000020000000000000002000000000000000300000000000000\n\nException: pbt::property_violation: PROPERTY VIOLATED: malformed encoding accepted (MySQL rejects it); decoded as '11111111-aaaa-1111-aaaa-111111111111:1-2'",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/gtid_set_property_test --run_test=DecodeRejectsAdjacentIntervals",
      "duration": 0
     },
     {
      "test": "gtid_set_property_test::DecodeRejectsBoundAboveMaxGno",
      "message": "PROPERTY VIOLATED: malformed encoding accepted (MySQL rejects it); decoded as '11111111-aaaa-1111-aaaa-111111111111:1-9223372036854775808'",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/gtid_set_property_test/DecodeRejectsBoundAboveMaxGno.log)\n\n--- Failure: DecodeRejectsBoundAboveMaxGno (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:849) ---\nFalsified after 1 test case (0 discarded):\n\n  auto uuid = std::array<unsigned char, 16>{static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17)};\n  auto tag = std::string(\"\");\n  auto a = 1ul;\n  auto len = 1ul;\n  bytes = 010000000000000011111111aaaa1111aaaa111111111111010000000000000001000000000000000100000000000080\n\nException: pbt::property_violation: PROPERTY VIOLATED: malformed encoding accepted (MySQL rejects it); decoded as '11111111-aaaa-1111-aaaa-111111111111:1-9223372036854775808'",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/gtid_set_property_test/DecodeRejectsBoundAboveMaxGno.log)\n\n--- Failure: DecodeRejectsBoundAboveMaxGno (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:849) ---\nFalsified after 1 test case (0 discarded):\n\n  auto uuid = std::array<unsigned char, 16>{static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17)};\n  auto tag = std::string(\"\");\n  auto a = 1ul;\n  auto len = 1ul;\n  bytes = 010000000000000011111111aaaa1111aaaa111111111111010000000000000001000000000000000100000000000080\n\nException: pbt::property_violation: PROPERTY VIOLATED: malformed encoding accepted (MySQL rejects it); decoded as '11111111-aaaa-1111-aaaa-111111111111:1-9223372036854775808'",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/gtid_set_property_test --run_test=DecodeRejectsBoundAboveMaxGno",
      "duration": 0
     },
     {
      "test": "gtid_set_property_test::DecodeRejectsUnsortedIntervals",
      "message": "PROPERTY VIOLATED: malformed encoding accepted (MySQL rejects it); decoded as '11111111-aaaa-1111-aaaa-111111111111:1:7-11'",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/gtid_set_property_test/DecodeRejectsUnsortedIntervals.log)\n\n--- Failure: DecodeRejectsUnsortedIntervals (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:856) ---\nFalsified after 1 test case (0 discarded):\n\n  auto uuid = std::array<unsigned char, 16>{static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17)};\n  auto tag = std::string(\"\");\n  auto a = 1ul;\n  auto len = 1ul;\n  bytes = 010000000000000011111111aaaa1111aaaa111111111111020000000000000007000000000000000c0000000000000001000000000000000200000000000000\n\nException: pbt::property_violation: PROPERTY VIOLATED: malformed encoding accepted (MySQL rejects it); decoded as '11111111-aaaa-1111-aaaa-111111111111:1:7-11'",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/gtid_set_property_test/DecodeRejectsUnsortedIntervals.log)\n\n--- Failure: DecodeRejectsUnsortedIntervals (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:856) ---\nFalsified after 1 test case (0 discarded):\n\n  auto uuid = std::array<unsigned char, 16>{static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17)};\n  auto tag = std::string(\"\");\n  auto a = 1ul;\n  auto len = 1ul;\n  bytes = 010000000000000011111111aaaa1111aaaa111111111111020000000000000007000000000000000c0000000000000001000000000000000200000000000000\n\nException: pbt::property_violation: PROPERTY VIOLATED: malformed encoding accepted (MySQL rejects it); decoded as '11111111-aaaa-1111-aaaa-111111111111:1:7-11'",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/gtid_set_property_test --run_test=DecodeRejectsUnsortedIntervals",
      "duration": 0
     },
     {
      "test": "gtid_set_property_test::DecodeRejectsZeroLowerBound",
      "message": "PROPERTY VIOLATED: malformed encoding accepted (MySQL rejects it); decoded as '11111111-aaaa-1111-aaaa-111111111111:0'",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/gtid_set_property_test/DecodeRejectsZeroLowerBound.log)\n\n--- Failure: DecodeRejectsZeroLowerBound (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:842) ---\nFalsified after 1 test case (0 discarded):\n\n  auto uuid = std::array<unsigned char, 16>{static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17)};\n  auto tag = std::string(\"\");\n  auto a = 1ul;\n  auto len = 1ul;\n  bytes = 010000000000000011111111aaaa1111aaaa111111111111010000000000000000000000000000000100000000000000\n\nException: pbt::property_violation: PROPERTY VIOLATED: malformed encoding accepted (MySQL rejects it); decoded as '11111111-aaaa-1111-aaaa-111111111111:0'",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/gtid_set_property_test/DecodeRejectsZeroLowerBound.log)\n\n--- Failure: DecodeRejectsZeroLowerBound (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:842) ---\nFalsified after 1 test case (0 discarded):\n\n  auto uuid = std::array<unsigned char, 16>{static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17)};\n  auto tag = std::string(\"\");\n  auto a = 1ul;\n  auto len = 1ul;\n  bytes = 010000000000000011111111aaaa1111aaaa111111111111010000000000000000000000000000000100000000000000\n\nException: pbt::property_violation: PROPERTY VIOLATED: malformed encoding accepted (MySQL rejects it); decoded as '11111111-aaaa-1111-aaaa-111111111111:0'",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/gtid_set_property_test --run_test=DecodeRejectsZeroLowerBound",
      "duration": 0
     }
@@ -228,7 +228,7 @@
     {
      "test": "gtid_set_property_test::DecodeNilUuidIsConsistent",
      "message": "PROPERTY VIOLATED: decoded from malformed binary: str() output '00000000-0000-0000-0000-000000000000:1' cannot be parsed back: cannot parse GTID set",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/gtid_set_property_test/DecodeNilUuidIsConsistent.log)\n\n--- Failure: DecodeNilUuidIsConsistent (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:870) ---\nFalsified after 1 test case (0 discarded):\n\n  auto uuid = std::array<unsigned char, 16>{static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17)};\n  auto tag = std::string(\"\");\n  auto a = 1ul;\n  auto len = 1ul;\n  bytes = 010000000000000000000000000000000000000000000000010000000000000001000000000000000200000000000000\n\nException: pbt::property_violation: PROPERTY VIOLATED: decoded from malformed binary: str() output '00000000-0000-0000-0000-000000000000:1' cannot be parsed back: cannot parse GTID set",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/gtid_set_property_test/DecodeNilUuidIsConsistent.log)\n\n--- Failure: DecodeNilUuidIsConsistent (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:870) ---\nFalsified after 1 test case (0 discarded):\n\n  auto uuid = std::array<unsigned char, 16>{static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17)};\n  auto tag = std::string(\"\");\n  auto a = 1ul;\n  auto len = 1ul;\n  bytes = 010000000000000000000000000000000000000000000000010000000000000001000000000000000200000000000000\n\nException: pbt::property_violation: PROPERTY VIOLATED: decoded from malformed binary: str() output '00000000-0000-0000-0000-000000000000:1' cannot be parsed back: cannot parse GTID set",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/gtid_set_property_test --run_test=DecodeNilUuidIsConsistent",
      "duration": 0
     }
@@ -253,14 +253,14 @@
     {
      "test": "gtid_set_property_test::DecodeArbitraryBytesIsRejectedOrConsistent",
      "message": "PROPERTY VIOLATED: unexpected exception type: boost::container::bad_alloc (boost::container::bad_alloc thrown)",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/gtid_set_property_test/DecodeArbitraryBytesIsRejectedOrConsistent.log)\n\n--- Failure: DecodeArbitraryBytesIsRejectedOrConsistent (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:908) ---\nFalsified after 1 test case (0 discarded):\n\n  auto spec = std::vector<pbt::gtid_model::element>{{11111111-aaaa-1111-aaaa-111111111111:aa:1-1}};\n  auto flips = std::vector<std::tuple<unsigned long, unsigned char>>{std::tuple<unsigned long, unsigned char>{30145995066ul, static_cast<unsigned char>(1)}};\n  bytes = 010100000000000111111111aaaa1111aaaa111111111111016161010000000000000001000000000000000200000000000000\n\nException: pbt::property_violation: PROPERTY VIOLATED: unexpected exception type: boost::container::bad_alloc (boost::container::bad_alloc thrown)",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/gtid_set_property_test/DecodeArbitraryBytesIsRejectedOrConsistent.log)\n\n--- Failure: DecodeArbitraryBytesIsRejectedOrConsistent (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:908) ---\nFalsified after 1 test case (0 discarded):\n\n  auto spec = std::vector<pbt::gtid_model::element>{{11111111-aaaa-1111-aaaa-111111111111:aa:1-1}};\n  auto flips = std::vector<std::tuple<unsigned long, unsigned char>>{std::tuple<unsigned long, unsigned char>{30145995066ul, static_cast<unsigned char>(1)}};\n  bytes = 010100000000000111111111aaaa1111aaaa111111111111016161010000000000000001000000000000000200000000000000\n\nException: pbt::property_violation: PROPERTY VIOLATED: unexpected exception type: boost::container::bad_alloc (boost::container::bad_alloc thrown)",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/gtid_set_property_test --run_test=DecodeArbitraryBytesIsRejectedOrConsistent",
      "duration": 0
     },
     {
      "test": "gtid_set_property_test::DecodeRejectsTooLongTag",
      "message": "PROPERTY VIOLATED: malformed encoding rejected with an unexpected exception type: boost::container::bad_alloc (boost::container::bad_alloc thrown)",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/gtid_set_property_test/DecodeRejectsTooLongTag.log)\n\n--- Failure: DecodeRejectsTooLongTag (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:877) ---\nFalsified after 1 test case (0 discarded):\n\n  auto uuid = std::array<unsigned char, 16>{static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17)};\n  auto tag = std::string(\"\");\n  auto a = 1ul;\n  auto len = 1ul;\n  bytes = 010100000000000111111111aaaa1111aaaa1111111111114461616161616161616161616161616161616161616161616161616161616161616161010000000000000001000000000000000200000000000000\n\nException: pbt::property_violation: PROPERTY VIOLATED: malformed encoding rejected with an unexpected exception type: boost::container::bad_alloc (boost::container::bad_alloc thrown)",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/gtid_set_property_test/DecodeRejectsTooLongTag.log)\n\n--- Failure: DecodeRejectsTooLongTag (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/gtid_set_property_test.cpp:877) ---\nFalsified after 1 test case (0 discarded):\n\n  auto uuid = std::array<unsigned char, 16>{static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(170), static_cast<unsigned char>(170), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17), static_cast<unsigned char>(17)};\n  auto tag = std::string(\"\");\n  auto a = 1ul;\n  auto len = 1ul;\n  bytes = 010100000000000111111111aaaa1111aaaa1111111111114461616161616161616161616161616161616161616161616161616161616161616161010000000000000001000000000000000200000000000000\n\nException: pbt::property_violation: PROPERTY VIOLATED: malformed encoding rejected with an unexpected exception type: boost::container::bad_alloc (boost::container::bad_alloc thrown)",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/gtid_set_property_test --run_test=DecodeRejectsTooLongTag",
      "duration": 0
     }
@@ -286,14 +286,14 @@
     {
      "test": "byte_span_codec_property_test::FixedIntCheckedRejectsOversizedWidth",
      "message": "ASSERTION: /work/percona-binlog-server/src/util/byte_span_inserters.hpp:39: Assertion `bytes_to_insert <= sizeof(T)' failed.",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/byte_span_codec_property_test/FixedIntCheckedRejectsOversizedWidth.log)\n\n\n\n(LeakSanitizer also reported leaks, expected after an abort; see the log)",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/byte_span_codec_property_test/FixedIntCheckedRejectsOversizedWidth.log)\n\n\n\n(LeakSanitizer also reported leaks, expected after an abort; see the log)",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/byte_span_codec_property_test --run_test=FixedIntCheckedRejectsOversizedWidth",
      "duration": 0
     },
     {
      "test": "byte_span_codec_property_test::FixedIntCheckedRejectsZeroWidth",
      "message": "ASSERTION: /work/percona-binlog-server/src/util/byte_span_inserters.hpp:38: Assertion `bytes_to_insert != 0U' failed.",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/byte_span_codec_property_test/FixedIntCheckedRejectsZeroWidth.log)\n\n\n\n(LeakSanitizer also reported leaks, expected after an abort; see the log)",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/byte_span_codec_property_test/FixedIntCheckedRejectsZeroWidth.log)\n\n\n\n(LeakSanitizer also reported leaks, expected after an abort; see the log)",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/byte_span_codec_property_test --run_test=FixedIntCheckedRejectsZeroWidth",
      "duration": 0
     }
@@ -319,7 +319,7 @@
     {
      "test": "byte_span_codec_property_test::ByteSpanCopyRoundTrip",
      "message": "SANITIZER: /work/percona-binlog-server/src/util/byte_span_inserters.hpp:102:14: runtime error: null pointer passed as argument 1, which is declared to never be",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/byte_span_codec_property_test/ByteSpanCopyRoundTrip.log)\n\nsanitizer reports (4):\n/home/tomislav.plavcic/ws/percona-binlog-server/src/util/byte_span_inserters.hpp:102:14: runtime error: null pointer passed as argument 1, which is declared to never be null\n/home/tomislav.plavcic/ws/percona-binlog-server/src/util/byte_span_inserters.hpp:102:14: runtime error: null pointer passed as argument 2, which is declared to never be null\n/home/tomislav.plavcic/ws/percona-binlog-server/src/util/byte_span_extractors.hpp:105:14: runtime error: null pointer passed as argument 1, which is declared to never be null\n/home/tomislav.plavcic/ws/percona-binlog-server/src/util/byte_span_extractors.hpp:105:14: runtime error: null pointer passed as argument 2, which is declared to never be null",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/byte_span_codec_property_test/ByteSpanCopyRoundTrip.log)\n\nsanitizer reports (4):\n/home/tomislav.plavcic/ws/percona-binlog-server/src/util/byte_span_inserters.hpp:102:14: runtime error: null pointer passed as argument 1, which is declared to never be null\n/home/tomislav.plavcic/ws/percona-binlog-server/src/util/byte_span_inserters.hpp:102:14: runtime error: null pointer passed as argument 2, which is declared to never be null\n/home/tomislav.plavcic/ws/percona-binlog-server/src/util/byte_span_extractors.hpp:105:14: runtime error: null pointer passed as argument 1, which is declared to never be null\n/home/tomislav.plavcic/ws/percona-binlog-server/src/util/byte_span_extractors.hpp:105:14: runtime error: null pointer passed as argument 2, which is declared to never be null",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/byte_span_codec_property_test --run_test=ByteSpanCopyRoundTrip",
      "duration": 0
     }
@@ -343,8 +343,8 @@
    "failures": [
     {
      "test": "cipher_context_property_test::CtrOffsetHandlesCounterCarry",
-     "message": "PROPERTY VIOLATED: offset context output differs from the full stream     actual:   'd7'     expected: 'c6'",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/cipher_context_property_test/CtrOffsetHandlesCounterCarry.log",
+     "message": "PROPERTY VIOLATED: offset context output differs from the full stream     actual:   'c62b'     expected: '18fa'",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/cipher_context_property_test/CtrOffsetHandlesCounterCarry.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/cipher_context_property_test --run_test=CtrOffsetHandlesCounterCarry",
      "duration": 0
     }
@@ -369,7 +369,7 @@
     {
      "test": "cipher_context_property_test::CtrOffsetAcceptsSameCipherNamesAsConstructor",
      "message": "PROPERTY VIOLATED: create_with_offset() rejects a cipher name the constructor accepts: in cipher context creation with offset the specified cipher name does not",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/cipher_context_property_test/CtrOffsetAcceptsSameCipherNamesAsConstructor.log)\n\n--- Failure: CtrOffsetAcceptsSameCipherNamesAsConstructor (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/cipher_context_property_test.cpp:367) ---\nFalsified after 1 test case (0 discarded):\n\n  auto cipher = std::string(\"AES-128-CTR\");\n  auto case_mask = 256u;\n  cipher name spelling = 'AES-128-cTR'\n  auto offset = 1ul;\n\nException: pbt::property_violation: PROPERTY VIOLATED: create_with_offset() rejects a cipher name the constructor accepts: in cipher context creation with offset the specified cipher name does not have the expected format",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/cipher_context_property_test/CtrOffsetAcceptsSameCipherNamesAsConstructor.log)\n\n--- Failure: CtrOffsetAcceptsSameCipherNamesAsConstructor (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/cipher_context_property_test.cpp:367) ---\nFalsified after 1 test case (0 discarded):\n\n  auto cipher = std::string(\"AES-128-CTR\");\n  auto case_mask = 256u;\n  cipher name spelling = 'AES-128-cTR'\n  auto offset = 1ul;\n\nException: pbt::property_violation: PROPERTY VIOLATED: create_with_offset() rejects a cipher name the constructor accepts: in cipher context creation with offset the specified cipher name does not have the expected format",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/cipher_context_property_test --run_test=CtrOffsetAcceptsSameCipherNamesAsConstructor",
      "duration": 0
     }
@@ -394,7 +394,7 @@
     {
      "test": "cipher_context_property_test::SupportedCipherNamesAreUsable",
      "message": "PROPERTY VIOLATED: cipher reported as supported cannot be used: cannot initialize cipher context: digital envelope routines::unsupported",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/cipher_context_property_test/SupportedCipherNamesAreUsable.log)\n\n--- Failure: SupportedCipherNamesAreUsable (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/cipher_context_property_test.cpp:481) ---\nFalsified after 1 test case (0 discarded):\n\n  auto cipher = std::string(\"DES-CBC\");\n\nException: pbt::property_violation: PROPERTY VIOLATED: cipher reported as supported cannot be used: cannot initialize cipher context: digital envelope routines::unsupported",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/cipher_context_property_test/SupportedCipherNamesAreUsable.log)\n\n--- Failure: SupportedCipherNamesAreUsable (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/cipher_context_property_test.cpp:481) ---\nFalsified after 1 test case (0 discarded):\n\n  auto cipher = std::string(\"DES-CBC\");\n\nException: pbt::property_violation: PROPERTY VIOLATED: cipher reported as supported cannot be used: cannot initialize cipher context: digital envelope routines::unsupported",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/cipher_context_property_test --run_test=SupportedCipherNamesAreUsable",
      "duration": 0
     }
@@ -419,7 +419,7 @@
     {
      "test": "cipher_context_property_test::OffsetRejectsNonCtrCiphers",
      "message": "PROPERTY VIOLATED: create_with_offset() with a non-CTR cipher must be rejected     expected exception: opensslpp::core_error     actual: no exception",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/cipher_context_property_test/OffsetRejectsNonCtrCiphers.log)\n\n--- Failure: OffsetRejectsNonCtrCiphers (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/cipher_context_property_test.cpp:607) ---\nFalsified after 1 test case (0 discarded):\n\n  auto material = {cipher=AES-128-ECB, key=00000000000000000000000000000000, iv=};\n  auto offset = 0ul;\n\nException: pbt::property_violation: PROPERTY VIOLATED: create_with_offset() with a non-CTR cipher must be rejected\n    expected exception: opensslpp::core_error\n    actual: no exception",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/cipher_context_property_test/OffsetRejectsNonCtrCiphers.log)\n\n--- Failure: OffsetRejectsNonCtrCiphers (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/cipher_context_property_test.cpp:607) ---\nFalsified after 1 test case (0 discarded):\n\n  auto material = {cipher=AES-128-ECB, key=00000000000000000000000000000000, iv=};\n  auto offset = 0ul;\n\nException: pbt::property_violation: PROPERTY VIOLATED: create_with_offset() with a non-CTR cipher must be rejected\n    expected exception: opensslpp::core_error\n    actual: no exception",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/cipher_context_property_test --run_test=OffsetRejectsNonCtrCiphers",
      "duration": 0
     }
@@ -444,7 +444,7 @@
     {
      "test": "composite_binlog_name_property_test::ParseAcceptsEveryMySQLBinlogName",
      "message": "PROPERTY VIOLATED: valid MySQL binlog name rejected: binlog composite name does not contain a base name / sequence number separator at expected position",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/composite_binlog_name_property_test/ParseAcceptsEveryMySQLBinlogName.log)\n\n--- Failure: ParseAcceptsEveryMySQLBinlogName (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/composite_binlog_name_property_test.cpp:125) ---\nFalsified after 1 test case (0 discarded):\n\n  auto base = std::string(\"binlog\");\n  auto number = 1000000u;\n  name = 'binlog.1000000'\n\nException: pbt::property_violation: PROPERTY VIOLATED: valid MySQL binlog name rejected: binlog composite name does not contain a base name / sequence number separator at expected position",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/composite_binlog_name_property_test/ParseAcceptsEveryMySQLBinlogName.log)\n\n--- Failure: ParseAcceptsEveryMySQLBinlogName (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/composite_binlog_name_property_test.cpp:125) ---\nFalsified after 1 test case (0 discarded):\n\n  auto base = std::string(\"binlog\");\n  auto number = 1000000u;\n  name = 'binlog.1000000'\n\nException: pbt::property_violation: PROPERTY VIOLATED: valid MySQL binlog name rejected: binlog composite name does not contain a base name / sequence number separator at expected position",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/composite_binlog_name_property_test --run_test=ParseAcceptsEveryMySQLBinlogName",
      "duration": 0
     }
@@ -469,7 +469,7 @@
     {
      "test": "composite_binlog_name_property_test::ConstructorRejectsLineBreaksAndNul",
      "message": "PROPERTY VIOLATED: base name with a line break / NUL must be rejected     expected exception: std::invalid_argument     actual: no exception",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/composite_binlog_name_property_test/ConstructorRejectsLineBreaksAndNul.log)\n\n--- Failure: ConstructorRejectsLineBreaksAndNul (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/composite_binlog_name_property_test.cpp:255) ---\nFalsified after 1 test case (0 discarded):\n\n  auto prefix = std::string(\"binlog\");\n  auto bad_char = '\\n';\n  auto suffix = std::string(\"\");\n  auto number = 1u;\n\nException: pbt::property_violation: PROPERTY VIOLATED: base name with a line break / NUL must be rejected\n    expected exception: std::invalid_argument\n    actual: no exception",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/composite_binlog_name_property_test/ConstructorRejectsLineBreaksAndNul.log)\n\n--- Failure: ConstructorRejectsLineBreaksAndNul (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/composite_binlog_name_property_test.cpp:255) ---\nFalsified after 1 test case (0 discarded):\n\n  auto prefix = std::string(\"binlog\");\n  auto bad_char = '\\n';\n  auto suffix = std::string(\"\");\n  auto number = 1u;\n\nException: pbt::property_violation: PROPERTY VIOLATED: base name with a line break / NUL must be rejected\n    expected exception: std::invalid_argument\n    actual: no exception",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/composite_binlog_name_property_test --run_test=ConstructorRejectsLineBreaksAndNul",
      "duration": 0
     }
@@ -512,7 +512,7 @@
     {
      "test": "event_property_test::FormatDescriptionIgnoresChecksumFlag",
      "message": "PROPERTY VIOLATED: create_event<format_description>(include_checksum=false) failed: invalid event footer length",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/event_property_test/FormatDescriptionIgnoresChecksumFlag.log)\n\n--- Failure: FormatDescriptionIgnoresChecksumFlag (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/event_property_test.cpp:735) ---\nFalsified after 1 test case (0 discarded):\n\n  auto event = {format_description, server 8.0.43, checksum=1, offset=4, ts=0, server_id=0, flags=0x0, fde_checksum=0};\n\nException: pbt::property_violation: PROPERTY VIOLATED: create_event<format_description>(include_checksum=false) failed: invalid event footer length",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/event_property_test/FormatDescriptionIgnoresChecksumFlag.log)\n\n--- Failure: FormatDescriptionIgnoresChecksumFlag (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/event_property_test.cpp:735) ---\nFalsified after 1 test case (0 discarded):\n\n  auto event = {format_description, server 8.0.43, checksum=1, offset=4, ts=0, server_id=0, flags=0x0, fde_checksum=0};\n\nException: pbt::property_violation: PROPERTY VIOLATED: create_event<format_description>(include_checksum=false) failed: invalid event footer length",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/event_property_test --run_test=FormatDescriptionIgnoresChecksumFlag",
      "duration": 0
     }
@@ -537,7 +537,7 @@
     {
      "test": "event_property_test::GtidTaggedLogSkipsUnknownTrailingFields",
      "message": "PROPERTY VIOLATED: event with an unknown ignorable field rejected: unknown field_id in the gtid_tagged_log event body",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/event_property_test/GtidTaggedLogSkipsUnknownTrailingFields.log)\n\n--- Failure: GtidTaggedLogSkipsUnknownTrailingFields (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/event_property_test.cpp:838) ---\nFalsified after 1 test case (0 discarded):\n\n  auto event = {gtid_tagged_log, server 8.4.8, checksum=0, offset=4, ts=0, server_id=0, flags=0x0, uuid=11111111-aaaa-1111-aaaa-111111111111, gno=1, tag='', lc=0, seq=1, ict=946684800000000, oct=-, len=0, isv=8.4.8, osv=-, ticket=-};\n  auto unknown_field_id = static_cast<unsigned char>(12);\n  auto unknown_field_data = std::vector<unsigned char>{static_cast<unsigned char>(0)};\n  event with unknown field = 000000002a00000000460000004a000000000002660000000222222222a902a9022222a902a9022222222222220404060008000a040c7f00e0373b015d03100012c3d0091800\n\nException: pbt::property_violation: PROPERTY VIOLATED: event with an unknown ignorable field rejected: unknown field_id in the gtid_tagged_log event body",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/event_property_test/GtidTaggedLogSkipsUnknownTrailingFields.log)\n\n--- Failure: GtidTaggedLogSkipsUnknownTrailingFields (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/event_property_test.cpp:838) ---\nFalsified after 1 test case (0 discarded):\n\n  auto event = {gtid_tagged_log, server 8.4.8, checksum=0, offset=4, ts=0, server_id=0, flags=0x0, uuid=11111111-aaaa-1111-aaaa-111111111111, gno=1, tag='', lc=0, seq=1, ict=946684800000000, oct=-, len=0, isv=8.4.8, osv=-, ticket=-};\n  auto unknown_field_id = static_cast<unsigned char>(12);\n  auto unknown_field_data = std::vector<unsigned char>{static_cast<unsigned char>(0)};\n  event with unknown field = 000000002a00000000460000004a000000000002660000000222222222a902a9022222a902a9022222222222220404060008000a040c7f00e0373b015d03100012c3d0091800\n\nException: pbt::property_violation: PROPERTY VIOLATED: event with an unknown ignorable field rejected: unknown field_id in the gtid_tagged_log event body",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/event_property_test --run_test=GtidTaggedLogSkipsUnknownTrailingFields",
      "duration": 0
     }
@@ -562,14 +562,14 @@
     {
      "test": "mysql_property_test::FetchStoresBinlogWithoutTransactionsMySQL",
      "message": "PROPERTY VIOLATED: list: the server's binlogs with their sizes     actual:   'binlog.000001(202) binlog.000002(4) '     expected: 'binlog.000001(202) binlog.000",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/mysql_property_test/FetchStoresBinlogWithoutTransactionsMySQL.log)\n\n--- Failure: FetchStoresBinlogWithoutTransactionsMySQL (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/mysql_property_test.cpp:2034) ---\nFalsified after 1 test case (0 discarded):\n\n  auto max_binlog_size = 4096ul;\n  server 8.4.10-10, max_binlog_size 4096, gtid_mode ON\n  auto gtid_mode = false;\n  auto verify_checksum = false;\n  auto has_checkpoint_size = false;\n  auto has_checkpoint_interval = false;\n  auto encrypted = 1;\n  binlog_server: position, no checksum check\n  workload:\n  auto operations = 0ul;\n    FLUSH BINARY LOGS\n  storage objects: binlog.000001(202) binlog.000001.json(125) binlog.000002(4) binlog.000002.json(123) binlog.index(32) metadata.json(31) \n\nException: pbt::property_violation: PROPERTY VIOLATED: list: the server's binlogs with their sizes\n    actual:   'binlog.000001(202) binlog.000002(4) '\n    expected: 'binlog.000001(202) binlog.000002(158) '",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/mysql_property_test/FetchStoresBinlogWithoutTransactionsMySQL.log)\n\n--- Failure: FetchStoresBinlogWithoutTransactionsMySQL (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/mysql_property_test.cpp:2034) ---\nFalsified after 1 test case (0 discarded):\n\n  auto max_binlog_size = 4096ul;\n  server 8.4.10-10, max_binlog_size 4096, gtid_mode ON\n  auto gtid_mode = false;\n  auto verify_checksum = false;\n  auto has_checkpoint_size = false;\n  auto has_checkpoint_interval = false;\n  auto encrypted = 1;\n  binlog_server: position, no checksum check\n  workload:\n  auto operations = 0ul;\n    FLUSH BINARY LOGS\n  storage objects: binlog.000001(202) binlog.000001.json(125) binlog.000002(4) binlog.000002.json(123) binlog.index(32) metadata.json(31) \n\nException: pbt::property_violation: PROPERTY VIOLATED: list: the server's binlogs with their sizes\n    actual:   'binlog.000001(202) binlog.000002(4) '\n    expected: 'binlog.000001(202) binlog.000002(158) '",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=FetchStoresBinlogWithoutTransactionsMySQL",
      "duration": 0
     },
     {
      "test": "reader_context_property_test::PreambleEndsAtTransactionBoundary",
      "message": "PROPERTY VIOLATED: is_at_transaction_boundary() after the preamble of a binlog file",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/reader_context_property_test/PreambleEndsAtTransactionBoundary.log)\n\n--- Failure: PreambleEndsAtTransactionBoundary (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/reader_context_property_test.cpp:174) ---\nFalsified after 1 test case (0 discarded):\n\n  auto stream = {mode=position, connection 8.0.43, verify=0, context='':0, cycles=[ {binlog.000001 8.0.43 crc=1 trx=[ ] end=none} ]};\n  events:\n    #0 ROTATE(artificial) @4 size=40 next=0 flags=0x20 -> binlog.000001:4\n    #1 FORMAT_DESCRIPTION @4 size=122 next=126 flags=0x0 8.0.43 crc=1\n    #2 PREVIOUS_GTIDS_LOG @126 size=31 next=157 flags=0x0\n  \n  event #2\n\nException: pbt::property_violation: PROPERTY VIOLATED: is_at_transaction_boundary() after the preamble of a binlog file",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/reader_context_property_test/PreambleEndsAtTransactionBoundary.log)\n\n--- Failure: PreambleEndsAtTransactionBoundary (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/reader_context_property_test.cpp:174) ---\nFalsified after 1 test case (0 discarded):\n\n  auto stream = {mode=position, connection 8.0.43, verify=0, context='':0, cycles=[ {binlog.000001 8.0.43 crc=1 trx=[ ] end=none} ]};\n  events:\n    #0 ROTATE(artificial) @4 size=40 next=0 flags=0x20 -> binlog.000001:4\n    #1 FORMAT_DESCRIPTION @4 size=122 next=126 flags=0x0 8.0.43 crc=1\n    #2 PREVIOUS_GTIDS_LOG @126 size=31 next=157 flags=0x0\n  \n  event #2\n\nException: pbt::property_violation: PROPERTY VIOLATED: is_at_transaction_boundary() after the preamble of a binlog file",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/reader_context_property_test --run_test=PreambleEndsAtTransactionBoundary",
      "duration": 0
     }
@@ -595,7 +595,7 @@
     {
      "test": "reader_context_property_test::ArtificialGtidEventIsRejected",
      "message": "PROPERTY VIOLATED: artificial GTID event was accepted",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/reader_context_property_test/ArtificialGtidEventIsRejected.log)\n\n--- Failure: ArtificialGtidEventIsRejected (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/reader_context_property_test.cpp:555) ---\nFalsified after 1 test case (0 discarded):\n\n  auto stream = {mode=position, connection 8.0.43, verify=0, context='':0, cycles=[ {binlog.000001 8.0.43 crc=1 trx=[ ANONYMOUS_GTID_LOG(1/0)+1 ] end=none} ]};\n  auto head = 0ul;\n  events:\n    #0 ROTATE(artificial) @4 size=40 next=0 flags=0x20 -> binlog.000001:4\n    #1 FORMAT_DESCRIPTION @4 size=122 next=126 flags=0x0 8.0.43 crc=1\n    #2 PREVIOUS_GTIDS_LOG @126 size=31 next=157 flags=0x0\n    #3 ANONYMOUS_GTID_LOG @157 size=77 next=234 flags=0x20 00000000-0000-0000-0000-000000000000::0 seq=1 lc=0 len=113 (real 113)\n    #4 OTHER(code 2) @234 size=36 next=270 flags=0x0\n  \n  artificial GTID event #3\n\nException: pbt::property_violation: PROPERTY VIOLATED: artificial GTID event was accepted",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/reader_context_property_test/ArtificialGtidEventIsRejected.log)\n\n--- Failure: ArtificialGtidEventIsRejected (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/reader_context_property_test.cpp:555) ---\nFalsified after 1 test case (0 discarded):\n\n  auto stream = {mode=position, connection 8.0.43, verify=0, context='':0, cycles=[ {binlog.000001 8.0.43 crc=1 trx=[ ANONYMOUS_GTID_LOG(1/0)+1 ] end=none} ]};\n  auto head = 0ul;\n  events:\n    #0 ROTATE(artificial) @4 size=40 next=0 flags=0x20 -> binlog.000001:4\n    #1 FORMAT_DESCRIPTION @4 size=122 next=126 flags=0x0 8.0.43 crc=1\n    #2 PREVIOUS_GTIDS_LOG @126 size=31 next=157 flags=0x0\n    #3 ANONYMOUS_GTID_LOG @157 size=77 next=234 flags=0x20 00000000-0000-0000-0000-000000000000::0 seq=1 lc=0 len=113 (real 113)\n    #4 OTHER(code 2) @234 size=36 next=270 flags=0x0\n  \n  artificial GTID event #3\n\nException: pbt::property_violation: PROPERTY VIOLATED: artificial GTID event was accepted",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/reader_context_property_test --run_test=ArtificialGtidEventIsRejected",
      "duration": 0
     }
@@ -620,14 +620,14 @@
     {
      "test": "mysql_property_test::RewriteModeWithoutChecksumVerificationMySQL",
      "message": "PROPERTY VIOLATED: binlog_server fetch failed (exit code 1)",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/mysql_property_test/RewriteModeWithoutChecksumVerificationMySQL.log)\n\n--- Failure: RewriteModeWithoutChecksumVerificationMySQL (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/mysql_property_test.cpp:2383) ---\nFalsified after 1 test case (0 discarded):\n\n  auto max_binlog_size = 4096ul;\n  server 8.4.10-10, max_binlog_size 4096, gtid_mode ON\n  auto verify_checksum = false;\n  auto has_checkpoint_size = false;\n  auto has_checkpoint_interval = false;\n  auto encrypted = 1;\n  auto file_size = std::string(\"1K\");\n  binlog_server: gtid, no checksum check, rewrite file_size 1K\n  auto rounds = 1ul;\n  round 1:\n  auto operations = 1ul;\n  auto kind = static_cast<{anonymous}::op_kind>(static_cast<unsigned char>(0));\n  auto rows = 1;\n    insert 1 row(s)\n  binlog_server log:\n      | [2026-11-06T13:22:52.554391] [   info] storage active KEK: active KEK is not set\n      | [2026-11-06T13:22:52.554529] [   info] storage encryption format: encryption format is not set\n      | [2026-11-06T13:22:52.558459] [   info] initialized mysql client library\n      | [2026-11-06T13:22:52.558625] [   info] mysql client version: 8.4.10-10\n      | [2026-11-06T13:22:52.582072] [   info] established connection to mysql server\n      | [2026-11-06T13:22:52.582336] [   info] mysql server version: 8.4.10-10\n      | [2026-11-06T13:22:52.582463] [   info] mysql protocol version: 10\n      | [2026-11-06T13:22:52.582562] [   info] mysql server connection info: 127.0.0.1 via TCP/IP\n      | [2026-11-06T13:22:52.582701] [   info] mysql connection character set: utf8mb4\n      | [2026-11-06T13:22:52.583466] [   info] extracted purged GTIDs from the mysql server for an empty storage: \n      | [2026-11-06T13:22:52.583974] [   info] switched to replication (checksum disabled, gtid mode)\n      | [2026-11-06T13:22:52.584150] [   info] replication info (server id 4242, non-blocking, starting from an empty GTID set)\n      | [2026-11-06T13:22:52.584523] [   info] rewrite: encountered rotate (artificial) event in the rewrite mode - skipping\n      | [2026-11-06T13:22:52.584697] [   info] rewrite: encountered format_description event in the rewrite mode - skipping\n      | [2026-11-06T13:22:52.584846] [   info] rewrite: encountered previous_gtids_log (ignorable) event in the rewrite mode - skipping\n      | [2026-11-06T13:22:52.585093] [   info] rewrite: generated artificial rotate event in the rewrite mode\n      | [2026-11-06T13:22:52.585220] [   info] event  : rotate (artificial)\n      | [2026-11-06T13:22:52.585382] [   info] event  : [info_only] - will not be written to the binary log file\n      | [2026-11-06T13:22:52.590935] [   info] storage: created a new binlog file: rw.000001\n      | [2026-11-06T13:22:52.591392] [   info] rewrite: generated format description event in the rewrite mode\n      | [2026-11-06T13:22:52.591571] [   info] event  : format_description\n      | [2026-11-06T13:22:52.591952] [   info] rewrite: generated previous gtids log event in the rewrite mode\n      | [2026-11-06T13:22:52.592096] [   info] event  : previous_gtids_log\n      | [2026-11-06T13:22:52.592431] [   info] event  : gtid_log\n      | [2026-11-06T13:22:52.595315] [  error] std::exception caught: extra bytes in the gtid_log event body\n\nException: pbt::property_violation: PROPERTY VIOLATED: binlog_server fetch failed (exit code 1)",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/mysql_property_test/RewriteModeWithoutChecksumVerificationMySQL.log)\n\n--- Failure: RewriteModeWithoutChecksumVerificationMySQL (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/mysql_property_test.cpp:2383) ---\nFalsified after 1 test case (0 discarded):\n\n  auto max_binlog_size = 4096ul;\n  server 8.4.10-10, max_binlog_size 4096, gtid_mode ON\n  auto verify_checksum = false;\n  auto has_checkpoint_size = false;\n  auto has_checkpoint_interval = false;\n  auto encrypted = 1;\n  auto file_size = std::string(\"1K\");\n  binlog_server: gtid, no checksum check, rewrite file_size 1K\n  auto rounds = 1ul;\n  round 1:\n  auto operations = 1ul;\n  auto kind = static_cast<{anonymous}::op_kind>(static_cast<unsigned char>(0));\n  auto rows = 1;\n    insert 1 row(s)\n  binlog_server log:\n      | [2026-11-06T13:22:52.554391] [   info] storage active KEK: active KEK is not set\n      | [2026-11-06T13:22:52.554529] [   info] storage encryption format: encryption format is not set\n      | [2026-11-06T13:22:52.558459] [   info] initialized mysql client library\n      | [2026-11-06T13:22:52.558625] [   info] mysql client version: 8.4.10-10\n      | [2026-11-06T13:22:52.582072] [   info] established connection to mysql server\n      | [2026-11-06T13:22:52.582336] [   info] mysql server version: 8.4.10-10\n      | [2026-11-06T13:22:52.582463] [   info] mysql protocol version: 10\n      | [2026-11-06T13:22:52.582562] [   info] mysql server connection info: 127.0.0.1 via TCP/IP\n      | [2026-11-06T13:22:52.582701] [   info] mysql connection character set: utf8mb4\n      | [2026-11-06T13:22:52.583466] [   info] extracted purged GTIDs from the mysql server for an empty storage: \n      | [2026-11-06T13:22:52.583974] [   info] switched to replication (checksum disabled, gtid mode)\n      | [2026-11-06T13:22:52.584150] [   info] replication info (server id 4242, non-blocking, starting from an empty GTID set)\n      | [2026-11-06T13:22:52.584523] [   info] rewrite: encountered rotate (artificial) event in the rewrite mode - skipping\n      | [2026-11-06T13:22:52.584697] [   info] rewrite: encountered format_description event in the rewrite mode - skipping\n      | [2026-11-06T13:22:52.584846] [   info] rewrite: encountered previous_gtids_log (ignorable) event in the rewrite mode - skipping\n      | [2026-11-06T13:22:52.585093] [   info] rewrite: generated artificial rotate event in the rewrite mode\n      | [2026-11-06T13:22:52.585220] [   info] event  : rotate (artificial)\n      | [2026-11-06T13:22:52.585382] [   info] event  : [info_only] - will not be written to the binary log file\n      | [2026-11-06T13:22:52.590935] [   info] storage: created a new binlog file: rw.000001\n      | [2026-11-06T13:22:52.591392] [   info] rewrite: generated format description event in the rewrite mode\n      | [2026-11-06T13:22:52.591571] [   info] event  : format_description\n      | [2026-11-06T13:22:52.591952] [   info] rewrite: generated previous gtids log event in the rewrite mode\n      | [2026-11-06T13:22:52.592096] [   info] event  : previous_gtids_log\n      | [2026-11-06T13:22:52.592431] [   info] event  : gtid_log\n      | [2026-11-06T13:22:52.595315] [  error] std::exception caught: extra bytes in the gtid_log event body\n\nException: pbt::property_violation: PROPERTY VIOLATED: binlog_server fetch failed (exit code 1)",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=RewriteModeWithoutChecksumVerificationMySQL",
      "duration": 0
     },
     {
      "test": "rewriter_property_test::CollectorRewriteFlowIsAccepted",
-     "message": "PROPERTY VIOLATED: rewrite flow rejected a valid source stream: invalid serializable_field_size in the gtid_tagged_log event body",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/rewriter_property_test/CollectorRewriteFlowIsAccepted.log)\n\n--- Failure: CollectorRewriteFlowIsAccepted (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/rewriter_property_test.cpp:541) ---\nFalsified after 1 test case (0 discarded):\n\n  auto stream = {mode=gtid, connection 8.0.43, verify=0, context='':0, cycles=[ {binlog.000001 8.0.43 crc=1 trx=[ GTID_LOG(1/0)+1 ] end=none} ]};\n  auto file_size = 1024ul;\n  source events:\n    #0 ROTATE(artificial) @4 size=40 next=0 flags=0x20 -> binlog.000001:4\n    #1 FORMAT_DESCRIPTION @4 size=122 next=126 flags=0x0 8.0.43 crc=1\n    #2 PREVIOUS_GTIDS_LOG @126 size=31 next=157 flags=0x0\n    #3 GTID_LOG @157 size=77 next=234 flags=0x0 11111111-aaaa-1111-aaaa-111111111111::1 seq=1 lc=0 len=113 (real 113)\n    #4 OTHER(code 2) @234 size=36 next=270 flags=0x0\n  \n  source event #3\n\nException: pbt::property_violation: PROPERTY VIOLATED: rewrite flow rejected a valid source stream: extra bytes in the gtid_log event body",
+     "message": "PROPERTY VIOLATED: rewrite flow rejected a valid source stream: extra bytes in the gtid_log event body",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/rewriter_property_test/CollectorRewriteFlowIsAccepted.log)\n\n--- Failure: CollectorRewriteFlowIsAccepted (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/rewriter_property_test.cpp:541) ---\nFalsified after 1 test case (0 discarded):\n\n  auto stream = {mode=gtid, connection 8.0.43, verify=0, context='':0, cycles=[ {binlog.000001 8.0.43 crc=1 trx=[ GTID_LOG(1/0)+1 ] end=none} ]};\n  auto file_size = 1024ul;\n  source events:\n    #0 ROTATE(artificial) @4 size=40 next=0 flags=0x20 -> binlog.000001:4\n    #1 FORMAT_DESCRIPTION @4 size=122 next=126 flags=0x0 8.0.43 crc=1\n    #2 PREVIOUS_GTIDS_LOG @126 size=31 next=157 flags=0x0\n    #3 GTID_LOG @157 size=77 next=234 flags=0x0 11111111-aaaa-1111-aaaa-111111111111::1 seq=1 lc=0 len=113 (real 113)\n    #4 OTHER(code 2) @234 size=36 next=270 flags=0x0\n  \n  source event #3\n\nException: pbt::property_violation: PROPERTY VIOLATED: rewrite flow rejected a valid source stream: extra bytes in the gtid_log event body",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/rewriter_property_test --run_test=CollectorRewriteFlowIsAccepted",
      "duration": 0
     }
@@ -653,7 +653,7 @@
     {
      "test": "reader_context_property_test::PositionsWrapAroundAt4GiB",
      "message": "PROPERTY VIOLATED: event around the 4 GiB boundary rejected: next event position in the event common header cannot be zero",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/reader_context_property_test/PositionsWrapAroundAt4GiB.log)\n\n--- Failure: PositionsWrapAroundAt4GiB (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/reader_context_property_test.cpp:598) ---\nFalsified after 1 test case (0 discarded):\n\n  auto stream = {mode=position, connection 8.0.43, verify=0, context='binlog.000001':1024 (resume), cycles=[ {binlog.000001 8.0.43 crc=1 trx=[ ANONYMOUS_GTID_LOG(2/0)+1 ] end=none} ]};\n  auto event = 0ul;\n  auto shift = 0l;\n  events:\n    #0 ROTATE(artificial) @4 size=40 next=0 flags=0x20 -> binlog.000001:4294967219\n    #1 FORMAT_DESCRIPTION @4 size=122 next=0 flags=0x0 8.0.43 crc=1\n    #2 ANONYMOUS_GTID_LOG @4294967219 size=77 next=0 flags=0x0 00000000-0000-0000-0000-000000000000::0 seq=2 lc=0 len=113 (real 113)\n    #3 OTHER(code 2) @0 size=36 next=36 flags=0x0\n  \n  event #2\n\nException: pbt::property_violation: PROPERTY VIOLATED: event around the 4 GiB boundary rejected: next event position in the event common header cannot be zero",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/reader_context_property_test/PositionsWrapAroundAt4GiB.log)\n\n--- Failure: PositionsWrapAroundAt4GiB (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/reader_context_property_test.cpp:598) ---\nFalsified after 1 test case (0 discarded):\n\n  auto stream = {mode=position, connection 8.0.43, verify=0, context='binlog.000001':1024 (resume), cycles=[ {binlog.000001 8.0.43 crc=1 trx=[ ANONYMOUS_GTID_LOG(2/0)+1 ] end=none} ]};\n  auto event = 0ul;\n  auto shift = 0l;\n  events:\n    #0 ROTATE(artificial) @4 size=40 next=0 flags=0x20 -> binlog.000001:4294967219\n    #1 FORMAT_DESCRIPTION @4 size=122 next=0 flags=0x0 8.0.43 crc=1\n    #2 ANONYMOUS_GTID_LOG @4294967219 size=77 next=0 flags=0x0 00000000-0000-0000-0000-000000000000::0 seq=2 lc=0 len=113 (real 113)\n    #3 OTHER(code 2) @0 size=36 next=36 flags=0x0\n  \n  event #2\n\nException: pbt::property_violation: PROPERTY VIOLATED: event around the 4 GiB boundary rejected: next event position in the event common header cannot be zero",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/reader_context_property_test --run_test=PositionsWrapAroundAt4GiB",
      "duration": 0
     }
@@ -731,7 +731,7 @@
     {
      "test": "event_property_test::FormatDescriptionMutationsRoundTrip",
      "message": "PROPERTY VIOLATED: re-encoded event cannot be parsed: event checksum mismatch",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/event_property_test/FormatDescriptionMutationsRoundTrip.log)\n\n--- Failure: FormatDescriptionMutationsRoundTrip (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/event_property_test.cpp:695) ---\nFalsified after 1 test case (0 discarded):\n\n  auto event = {format_description, server 8.0.43, checksum=1, offset=4, ts=0, server_id=0, flags=0x0, fde_checksum=1};\n  auto edits = std::vector<std::tuple<unsigned long, unsigned char>>{std::tuple<unsigned long, unsigned char>{410ul, static_cast<unsigned char>(187)}};\n  mutated bytes = 000000000f000000007a0000007e00000000000400382e302e3433000000000000bb000000000000000000000000000000000000000000000000000000000000000000000000000000000013000d0008000000000400040000006200041a08000000080808020000000a0a0a2a2a001234000a28000121893b3b\n  re-encoded bytes = 000000000f000000007a0000007e00000000000400382e302e343300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000013000d0008000000000400040000006200041a08000000080808020000000a0a0a2a2a001234000a28000121893b3b\n\nException: pbt::property_violation: PROPERTY VIOLATED: re-encoded event cannot be parsed: event checksum mismatch",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/event_property_test/FormatDescriptionMutationsRoundTrip.log)\n\n--- Failure: FormatDescriptionMutationsRoundTrip (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/event_property_test.cpp:695) ---\nFalsified after 1 test case (0 discarded):\n\n  auto event = {format_description, server 8.0.43, checksum=1, offset=4, ts=0, server_id=0, flags=0x0, fde_checksum=1};\n  auto edits = std::vector<std::tuple<unsigned long, unsigned char>>{std::tuple<unsigned long, unsigned char>{410ul, static_cast<unsigned char>(187)}};\n  mutated bytes = 000000000f000000007a0000007e00000000000400382e302e3433000000000000bb000000000000000000000000000000000000000000000000000000000000000000000000000000000013000d0008000000000400040000006200041a08000000080808020000000a0a0a2a2a001234000a28000121893b3b\n  re-encoded bytes = 000000000f000000007a0000007e00000000000400382e302e343300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000013000d0008000000000400040000006200041a08000000080808020000000a0a0a2a2a001234000a28000121893b3b\n\nException: pbt::property_violation: PROPERTY VIOLATED: re-encoded event cannot be parsed: event checksum mismatch",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/event_property_test --run_test=FormatDescriptionMutationsRoundTrip",
      "duration": 0
     }
@@ -756,7 +756,7 @@
     {
      "test": "storage_property_test::LongCheckpointIntervalDoesNotFlushEarly",
      "message": "SANITIZER: /usr/include/c++/14/bits/chrono.h:227:38: runtime error: signed integer overflow: 86400000000 * 1000000000 cannot be represented in type 'long int'",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/storage_property_test/LongCheckpointIntervalDoesNotFlushEarly.log)\n\nsanitizer reports (2):\n/usr/include/c++/14/bits/chrono.h:702:34: runtime error: signed integer overflow: 41178332089137527 + 9223286400000000000 cannot be represented in type 'long int'\n/usr/include/c++/14/bits/chrono.h:227:38: runtime error: signed integer overflow: 9223372800 * 1000000000 cannot be represented in type 'long int'\n\n--- Failure: LongCheckpointIntervalDoesNotFlushEarly (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/storage_property_test.cpp:1788) ---\nFalsified after 2 test cases (0 discarded):\n\n  auto checkpoint_interval = std::string(\"106751d\");\n  auto event = std::vector<unsigned char>{static_cast<unsigned char>(0)};\n\nException: pbt::property_violation: PROPERTY VIOLATED: transaction flushed before the checkpoint interval elapsed\n    actual:   '5'\n    expected: '4'",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/storage_property_test/LongCheckpointIntervalDoesNotFlushEarly.log)\n\nsanitizer reports (2):\n/usr/include/c++/14/bits/chrono.h:702:34: runtime error: signed integer overflow: 41178332089137527 + 9223286400000000000 cannot be represented in type 'long int'\n/usr/include/c++/14/bits/chrono.h:227:38: runtime error: signed integer overflow: 9223372800 * 1000000000 cannot be represented in type 'long int'\n\n--- Failure: LongCheckpointIntervalDoesNotFlushEarly (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/storage_property_test.cpp:1788) ---\nFalsified after 2 test cases (0 discarded):\n\n  auto checkpoint_interval = std::string(\"106751d\");\n  auto event = std::vector<unsigned char>{static_cast<unsigned char>(0)};\n\nException: pbt::property_violation: PROPERTY VIOLATED: transaction flushed before the checkpoint interval elapsed\n    actual:   '5'\n    expected: '4'",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/storage_property_test --run_test=LongCheckpointIntervalDoesNotFlushEarly",
      "duration": 0
     }
@@ -781,7 +781,7 @@
     {
      "test": "config_property_test::RewriteBaseFileNameIsValidatedOnLoad",
      "message": "PROPERTY VIOLATED: invalid rewrite.base_file_name must be rejected when the configuration is loaded     expected exception: std::exception     actual: no except",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/config_property_test/RewriteBaseFileNameIsValidatedOnLoad.log)\n\n--- Failure: RewriteBaseFileNameIsValidatedOnLoad (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/config_property_test.cpp:801) ---\nFalsified after 1 test case (0 discarded):\n\n  auto draw_1 = std::string(\"trace\");\n  auto draw_2 = std::string(\"\");\n  auto draw_3 = false;\n  auto draw_4 = std::string(\"a\");\n  auto draw_5 = std::string(\"\");\n  auto draw_6 = 0u;\n  auto draw_7 = 0u;\n  auto draw_8 = 0u;\n  auto draw_9 = false;\n  auto draw_10 = false;\n  auto draw_11 = 0u;\n  auto draw_12 = 0u;\n  auto draw_13 = false;\n  auto draw_14 = false;\n  auto draw_15 = std::string(\"a\");\n  auto draw_16 = static_cast<unsigned short>(1);\n  auto draw_17 = 0u;\n  auto draw_18 = std::string(\"00000000-0000-0000-0000-000000000000\");\n  auto draw_19 = false;\n  auto draw_20 = 1u;\n  auto draw_21 = 1u;\n  auto draw_22 = true;\n  auto draw_23 = true;\n  auto draw_24 = false;\n  auto draw_25 = false;\n  auto draw_26 = false;\n  auto draw_27 = false;\n  config = {\"instance\":{\"local_settings_path\":\"/home/tomislav.plavcic/ws/testruns/20261106-130738-asan_gcc14-ubsan/tmp/pbs-pbt-config-dir-NRgd6s/local-settings\"},\"logger\":{\"level\":\"trace\",\"file\":\"\"},\"connection\":{\"dns_srv_name\":\"_mysql._tcp.example.com\",\"user\":\"a\",\"password\":\"\",\"connect_timeout\":0,\"read_timeout\":0,\"write_timeout\":0},\"replication\":{\"server_id\":0,\"idle_time\":0,\"verify_checksum\":false,\"mode\":\"position\"},\"replication_source\":{\"port\":1,\"server_id\":0,\"server_uuid\":\"00000000-0000-0000-0000-000000000000\",\"read_timeout\":1,\"write_timeout\":1,\"require_secure_transport\":true,\"ssl\":{\"cert\":\"/etc/pbs/listener_cert.pem\",\"key\":\"/etc/pbs/listener_cert_key.pem\"},\"authentication\":{\"user\":\"a\",\"password\":\"rpl_password\",\"plugin\":\"caching_sha2_password\"}},\"storage\":{\"backend\":\"file\",\"uri\":\"file:///home/user/vault\"}}\n  auto base_file_name = std::string(\"\");\n  config = {\"instance\":{\"local_settings_path\":\"/home/tomislav.plavcic/ws/testruns/20261106-130738-asan_gcc14-ubsan/tmp/pbs-pbt-config-dir-NRgd6s/local-settings\"},\"logger\":{\"level\":\"trace\",\"file\":\"\"},\"connection\":{\"dns_srv_name\":\"_mysql._tcp.example.com\",\"user\":\"a\",\"password\":\"\",\"connect_timeout\":0,\"read_timeout\":0,\"write_timeout\":0},\"replication\":{\"server_id\":0,\"idle_time\":0,\"verify_checksum\":false,\"mode\":\"gtid\",\"rewrite\":{\"base_file_name\":\"\",\"file_size\":\"1M\"}},\"replication_source\":{\"port\":1,\"server_id\":0,\"server_uuid\":\"00000000-0000-0000-0000-000000000000\",\"read_timeout\":1,\"write_timeout\":1,\"require_secure_transport\":true,\"ssl\":{\"cert\":\"/etc/pbs/listener_cert.pem\",\"key\":\"/etc/pbs/listener_cert_key.pem\"},\"authentication\":{\"user\":\"a\",\"password\":\"rpl_password\",\"plugin\":\"caching_sha2_password\"}},\"storage\":{\"backend\":\"file\",\"uri\":\"file:///home/user/vault\"}}\n\nException: pbt::property_violation: PROPERTY VIOLATED: invalid rewrite.base_file_name must be rejected when the configuration is loaded\n    expected exception: std::exception\n    actual: no exception",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/config_property_test/RewriteBaseFileNameIsValidatedOnLoad.log)\n\n--- Failure: RewriteBaseFileNameIsValidatedOnLoad (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/config_property_test.cpp:801) ---\nFalsified after 1 test case (0 discarded):\n\n  auto draw_1 = std::string(\"trace\");\n  auto draw_2 = std::string(\"\");\n  auto draw_3 = false;\n  auto draw_4 = std::string(\"a\");\n  auto draw_5 = std::string(\"\");\n  auto draw_6 = 0u;\n  auto draw_7 = 0u;\n  auto draw_8 = 0u;\n  auto draw_9 = false;\n  auto draw_10 = false;\n  auto draw_11 = 0u;\n  auto draw_12 = 0u;\n  auto draw_13 = false;\n  auto draw_14 = false;\n  auto draw_15 = std::string(\"a\");\n  auto draw_16 = static_cast<unsigned short>(1);\n  auto draw_17 = 0u;\n  auto draw_18 = std::string(\"00000000-0000-0000-0000-000000000000\");\n  auto draw_19 = false;\n  auto draw_20 = 1u;\n  auto draw_21 = 1u;\n  auto draw_22 = true;\n  auto draw_23 = true;\n  auto draw_24 = false;\n  auto draw_25 = false;\n  auto draw_26 = false;\n  auto draw_27 = false;\n  config = {\"instance\":{\"local_settings_path\":\"/home/tomislav.plavcic/ws/testruns/20261106-130738-asan_gcc14-ubsan/tmp/pbs-pbt-config-dir-NRgd6s/local-settings\"},\"logger\":{\"level\":\"trace\",\"file\":\"\"},\"connection\":{\"dns_srv_name\":\"_mysql._tcp.example.com\",\"user\":\"a\",\"password\":\"\",\"connect_timeout\":0,\"read_timeout\":0,\"write_timeout\":0},\"replication\":{\"server_id\":0,\"idle_time\":0,\"verify_checksum\":false,\"mode\":\"position\"},\"replication_source\":{\"port\":1,\"server_id\":0,\"server_uuid\":\"00000000-0000-0000-0000-000000000000\",\"read_timeout\":1,\"write_timeout\":1,\"require_secure_transport\":true,\"ssl\":{\"cert\":\"/etc/pbs/listener_cert.pem\",\"key\":\"/etc/pbs/listener_cert_key.pem\"},\"authentication\":{\"user\":\"a\",\"password\":\"rpl_password\",\"plugin\":\"caching_sha2_password\"}},\"storage\":{\"backend\":\"file\",\"uri\":\"file:///home/user/vault\"}}\n  auto base_file_name = std::string(\"\");\n  config = {\"instance\":{\"local_settings_path\":\"/home/tomislav.plavcic/ws/testruns/20261106-130738-asan_gcc14-ubsan/tmp/pbs-pbt-config-dir-NRgd6s/local-settings\"},\"logger\":{\"level\":\"trace\",\"file\":\"\"},\"connection\":{\"dns_srv_name\":\"_mysql._tcp.example.com\",\"user\":\"a\",\"password\":\"\",\"connect_timeout\":0,\"read_timeout\":0,\"write_timeout\":0},\"replication\":{\"server_id\":0,\"idle_time\":0,\"verify_checksum\":false,\"mode\":\"gtid\",\"rewrite\":{\"base_file_name\":\"\",\"file_size\":\"1M\"}},\"replication_source\":{\"port\":1,\"server_id\":0,\"server_uuid\":\"00000000-0000-0000-0000-000000000000\",\"read_timeout\":1,\"write_timeout\":1,\"require_secure_transport\":true,\"ssl\":{\"cert\":\"/etc/pbs/listener_cert.pem\",\"key\":\"/etc/pbs/listener_cert_key.pem\"},\"authentication\":{\"user\":\"a\",\"password\":\"rpl_password\",\"plugin\":\"caching_sha2_password\"}},\"storage\":{\"backend\":\"file\",\"uri\":\"file:///home/user/vault\"}}\n\nException: pbt::property_violation: PROPERTY VIOLATED: invalid rewrite.base_file_name must be rejected when the configuration is loaded\n    expected exception: std::exception\n    actual: no exception",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/config_property_test --run_test=RewriteBaseFileNameIsValidatedOnLoad",
      "duration": 0
     }
@@ -806,7 +806,7 @@
     {
      "test": "config_property_test::MisspelledKeyIsRejected",
      "message": "PROPERTY VIOLATED: configuration with an unknown (misspelled) key must be rejected     expected exception: std::exception     actual: no exception",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/config_property_test/MisspelledKeyIsRejected.log)\n\n--- Failure: MisspelledKeyIsRejected (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/config_property_test.cpp:713) ---\nFalsified after 21 test cases (0 discarded):\n\n  auto draw_1 = std::string(\"trace\");\n  auto draw_2 = std::string(\"\");\n  auto draw_3 = false;\n  auto draw_4 = std::string(\"a\");\n  auto draw_5 = std::string(\"\");\n  auto draw_6 = 0u;\n  auto draw_7 = 0u;\n  auto draw_8 = 0u;\n  auto draw_9 = false;\n  auto draw_10 = true;\n  auto draw_11 = false;\n  auto draw_12 = false;\n  auto draw_13 = 0u;\n  auto draw_14 = 0u;\n  auto draw_15 = false;\n  auto draw_16 = false;\n  auto draw_17 = std::string(\"a\");\n  auto draw_18 = static_cast<unsigned short>(1);\n  auto draw_19 = 0u;\n  auto draw_20 = std::string(\"00000000-0000-0000-0000-000000000000\");\n  auto draw_21 = false;\n  auto draw_22 = 1u;\n  auto draw_23 = 1u;\n  auto draw_24 = true;\n  auto draw_25 = true;\n  auto draw_26 = false;\n  auto draw_27 = false;\n  auto draw_28 = false;\n  auto draw_29 = false;\n  config = {\"instance\":{\"local_settings_path\":\"/home/tomislav.plavcic/ws/testruns/20261106-130738-asan_gcc14-ubsan/tmp/pbs-pbt-config-dir-VKAh4G/local-settings\"},\"logger\":{\"level\":\"trace\",\"file\":\"\"},\"connection\":{\"dns_srv_name\":\"_mysql._tcp.example.com\",\"user\":\"a\",\"password\":\"\",\"connect_timeout\":0,\"read_timeout\":0,\"write_timeout\":0,\"tls\":{}},\"replication\":{\"server_id\":0,\"idle_time\":0,\"verify_checksum\":false,\"mode\":\"position\"},\"replication_source\":{\"port\":1,\"server_id\":0,\"server_uuid\":\"00000000-0000-0000-0000-000000000000\",\"read_timeout\":1,\"write_timeout\":1,\"require_secure_transport\":true,\"ssl\":{\"cert\":\"/etc/pbs/listener_cert.pem\",\"key\":\"/etc/pbs/listener_cert_key.pem\"},\"authentication\":{\"user\":\"a\",\"password\":\"rpl_password\",\"plugin\":\"caching_sha2_password\"}},\"storage\":{\"backend\":\"file\",\"uri\":\"file:///home/user/vault\"}}\n  auto key = 12ul;\n  auto misspelling = 0;\n  renamed connection.tls to 'tlss'\n  config = {\"instance\":{\"local_settings_path\":\"/home/tomislav.plavcic/ws/testruns/20261106-130738-asan_gcc14-ubsan/tmp/pbs-pbt-config-dir-VKAh4G/local-settings\"},\"logger\":{\"level\":\"trace\",\"file\":\"\"},\"connection\":{\"dns_srv_name\":\"_mysql._tcp.example.com\",\"user\":\"a\",\"password\":\"\",\"connect_timeout\":0,\"read_timeout\":0,\"write_timeout\":0,\"tlss\":{}},\"replication\":{\"server_id\":0,\"idle_time\":0,\"verify_checksum\":false,\"mode\":\"position\"},\"replication_source\":{\"port\":1,\"server_id\":0,\"server_uuid\":\"00000000-0000-0000-0000-000000000000\",\"read_timeout\":1,\"write_timeout\":1,\"require_secure_transport\":true,\"ssl\":{\"cert\":\"/etc/pbs/listener_cert.pem\",\"key\":\"/etc/pbs/listener_cert_key.pem\"},\"authentication\":{\"user\":\"a\",\"password\":\"rpl_password\",\"plugin\":\"caching_sha2_password\"}},\"storage\":{\"backend\":\"file\",\"uri\":\"file:///home/user/vault\"}}\n\nException: pbt::property_violation: PROPERTY VIOLATED: configuration with an unknown (misspelled) key must be rejected\n    expected exception: std::exception\n    actual: no exception",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/config_property_test/MisspelledKeyIsRejected.log)\n\n--- Failure: MisspelledKeyIsRejected (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/config_property_test.cpp:713) ---\nFalsified after 21 test cases (0 discarded):\n\n  auto draw_1 = std::string(\"trace\");\n  auto draw_2 = std::string(\"\");\n  auto draw_3 = false;\n  auto draw_4 = std::string(\"a\");\n  auto draw_5 = std::string(\"\");\n  auto draw_6 = 0u;\n  auto draw_7 = 0u;\n  auto draw_8 = 0u;\n  auto draw_9 = false;\n  auto draw_10 = true;\n  auto draw_11 = false;\n  auto draw_12 = false;\n  auto draw_13 = 0u;\n  auto draw_14 = 0u;\n  auto draw_15 = false;\n  auto draw_16 = false;\n  auto draw_17 = std::string(\"a\");\n  auto draw_18 = static_cast<unsigned short>(1);\n  auto draw_19 = 0u;\n  auto draw_20 = std::string(\"00000000-0000-0000-0000-000000000000\");\n  auto draw_21 = false;\n  auto draw_22 = 1u;\n  auto draw_23 = 1u;\n  auto draw_24 = true;\n  auto draw_25 = true;\n  auto draw_26 = false;\n  auto draw_27 = false;\n  auto draw_28 = false;\n  auto draw_29 = false;\n  config = {\"instance\":{\"local_settings_path\":\"/home/tomislav.plavcic/ws/testruns/20261106-130738-asan_gcc14-ubsan/tmp/pbs-pbt-config-dir-VKAh4G/local-settings\"},\"logger\":{\"level\":\"trace\",\"file\":\"\"},\"connection\":{\"dns_srv_name\":\"_mysql._tcp.example.com\",\"user\":\"a\",\"password\":\"\",\"connect_timeout\":0,\"read_timeout\":0,\"write_timeout\":0,\"tls\":{}},\"replication\":{\"server_id\":0,\"idle_time\":0,\"verify_checksum\":false,\"mode\":\"position\"},\"replication_source\":{\"port\":1,\"server_id\":0,\"server_uuid\":\"00000000-0000-0000-0000-000000000000\",\"read_timeout\":1,\"write_timeout\":1,\"require_secure_transport\":true,\"ssl\":{\"cert\":\"/etc/pbs/listener_cert.pem\",\"key\":\"/etc/pbs/listener_cert_key.pem\"},\"authentication\":{\"user\":\"a\",\"password\":\"rpl_password\",\"plugin\":\"caching_sha2_password\"}},\"storage\":{\"backend\":\"file\",\"uri\":\"file:///home/user/vault\"}}\n  auto key = 12ul;\n  auto misspelling = 0;\n  renamed connection.tls to 'tlss'\n  config = {\"instance\":{\"local_settings_path\":\"/home/tomislav.plavcic/ws/testruns/20261106-130738-asan_gcc14-ubsan/tmp/pbs-pbt-config-dir-VKAh4G/local-settings\"},\"logger\":{\"level\":\"trace\",\"file\":\"\"},\"connection\":{\"dns_srv_name\":\"_mysql._tcp.example.com\",\"user\":\"a\",\"password\":\"\",\"connect_timeout\":0,\"read_timeout\":0,\"write_timeout\":0,\"tlss\":{}},\"replication\":{\"server_id\":0,\"idle_time\":0,\"verify_checksum\":false,\"mode\":\"position\"},\"replication_source\":{\"port\":1,\"server_id\":0,\"server_uuid\":\"00000000-0000-0000-0000-000000000000\",\"read_timeout\":1,\"write_timeout\":1,\"require_secure_transport\":true,\"ssl\":{\"cert\":\"/etc/pbs/listener_cert.pem\",\"key\":\"/etc/pbs/listener_cert_key.pem\"},\"authentication\":{\"user\":\"a\",\"password\":\"rpl_password\",\"plugin\":\"caching_sha2_password\"}},\"storage\":{\"backend\":\"file\",\"uri\":\"file:///home/user/vault\"}}\n\nException: pbt::property_violation: PROPERTY VIOLATED: configuration with an unknown (misspelled) key must be rejected\n    expected exception: std::exception\n    actual: no exception",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/config_property_test --run_test=MisspelledKeyIsRejected",
      "duration": 0
     }
@@ -830,8 +830,8 @@
    "failures": [
     {
      "test": "cli_property_test::SearchByTimestampFollowsReadme",
-     "message": "PROPERTY VIOLATED: binlogs with an event at or before the timestamp     actual:   '[binlog.000027, binlog.000028, binlog.000029]'     expected: '[binlog.000028,",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/cli_property_test/SearchByTimestampFollowsReadme.log)\n\n--- Failure: SearchByTimestampFollowsReadme (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/cli_property_test.cpp:427) ---\nFalsified after 2 test cases (0 discarded):\n\n  auto gtid_mode = false;\n  auto files = 1ul;\n  auto first_binlog_number = 1u;\n  auto first_timestamp = 1000000000l;\n  auto transactions = 0ul;\n  auto gap = 0l;\n  storage: binlog.000001(0 trx, )\n  auto anchor = 1000000000l;\n  auto delta = -1l;\n  query = 2001-09-09T01:46:39\n  output: {\"version\":1,\"status\":\"success\",\"result\":[{\"name\":\"binlog.000001\",\"size\":4,\"uri\":\"file:///home/tomislav.plavcic/ws/testruns/20261106-130738-asan_gcc14-ubsan/tmp/pbs-pbt-cli-hmwbo5/vault/binlog.000001\",\"min_timestamp\":\"1970-01-01T00:00:00\",\"max_timestamp\":\"1970-01-01T00:00:00\"}]}\n  \n\nException: pbt::property_violation: PROPERTY VIOLATED: status must be error with message 'Timestamp is too old'\n    actual:   'success'\n    expected: 'error'",
+     "message": "PROPERTY VIOLATED: binlogs with an event at or before the timestamp     actual:   '[binlog.000014, binlog.000015]'     expected: '[binlog.000015]'",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/cli_property_test/SearchByTimestampFollowsReadme.log)\n\n--- Failure: SearchByTimestampFollowsReadme (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/cli_property_test.cpp:427) ---\nFalsified after 2 test cases (0 discarded):\n\n  auto gtid_mode = false;\n  auto files = 1ul;\n  auto first_binlog_number = 1u;\n  auto first_timestamp = 1000000000l;\n  auto transactions = 0ul;\n  auto gap = 0l;\n  storage: binlog.000001(0 trx, )\n  auto anchor = 1000000000l;\n  auto delta = -1l;\n  query = 2001-09-09T01:46:39\n  output: {\"version\":1,\"status\":\"success\",\"result\":[{\"name\":\"binlog.000001\",\"size\":4,\"uri\":\"file:///home/tomislav.plavcic/ws/testruns/20261106-130738-asan_gcc14-ubsan/tmp/pbs-pbt-cli-hmwbo5/vault/binlog.000001\",\"min_timestamp\":\"1970-01-01T00:00:00\",\"max_timestamp\":\"1970-01-01T00:00:00\"}]}\n  \n\nException: pbt::property_violation: PROPERTY VIOLATED: status must be error with message 'Timestamp is too old'\n    actual:   'success'\n    expected: 'error'",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/cli_property_test --run_test=SearchByTimestampFollowsReadme",
      "duration": 0
     }
@@ -856,7 +856,7 @@
     {
      "test": "cli_property_test::MalformedArgumentsAreRejected",
      "message": "PROPERTY VIOLATED: malformed argument accepted (status must be error)     actual:   'success'     expected: 'error'",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/cli_property_test/MalformedArgumentsAreRejected.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/cli_property_test/MalformedArgumentsAreRejected.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/cli_property_test --run_test=MalformedArgumentsAreRejected",
      "duration": 0
     }
@@ -915,7 +915,7 @@
     {
      "test": "mysql_property_test::CrashInBinlogWithoutTransactionsMySQL",
      "message": "PROPERTY VIOLATED: binlog_server fetch failed (killed by signal 6)",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/mysql_property_test/CrashInBinlogWithoutTransactionsMySQL.log)\n\n--- Failure: CrashInBinlogWithoutTransactionsMySQL (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/mysql_property_test.cpp:2825) ---\nFalsified after 1 test case (0 discarded):\n\n  auto max_binlog_size = 4096ul;\n  server 8.4.10-10, max_binlog_size 4096, gtid_mode ON\n  auto gtid_mode = false;\n  auto verify_checksum = false;\n  auto has_checkpoint_size = false;\n  auto has_checkpoint_interval = false;\n  auto encrypted = 1;\n  binlog_server: position, no checksum check\n  workload:\n  auto operations = 0ul;\n  auto fetch_before_crash = false;\n  kill -9 the server and restart it\n  binlog_server log:\n      | [2026-11-06T13:37:01.532846] [   info] mysql replication checksum verification: false\n      | [2026-11-06T13:37:01.533011] [   info] mysql replication mode: position\n      | [2026-11-06T13:37:01.538927] [   info] created binlog storage with the following backend: local filesystem - /home/tomislav.plavcic/ws/testruns/20261106-130738-asan_gcc14-ubsan/tmp/pbs-pbt-mysql-Eycvkb/vault\n      | [2026-11-06T13:37:01.539180] [   info] binlog storage initialized in position mode\n      | [2026-11-06T13:37:01.539306] [   info] binlog storage initialized on an empty directory\n      | [2026-11-06T13:37:01.539490] [   info] storage keyring status: keyring is not initialized\n      | [2026-11-06T13:37:01.539649] [   info] storage active KEK: active KEK is not set\n      | [2026-11-06T13:37:01.539812] [   info] storage encryption format: encryption format is not set\n      | [2026-11-06T13:37:01.545477] [   info] initialized mysql client library\n      | [2026-11-06T13:37:01.545755] [   info] mysql client version: 8.4.10-10\n      | [2026-11-06T13:37:01.574388] [   info] established connection to mysql server\n      | [2026-11-06T13:37:01.574626] [   info] mysql server version: 8.4.10-10\n      | [2026-11-06T13:37:01.574734] [   info] mysql protocol version: 10\n      | [2026-11-06T13:37:01.574827] [   info] mysql server connection info: 127.0.0.1 via TCP/IP\n      | [2026-11-06T13:37:01.574941] [   info] mysql connection character set: utf8mb4\n      | [2026-11-06T13:37:01.575549] [   info] switched to replication (checksum disabled, position mode)\n      | [2026-11-06T13:37:01.575709] [   info] replication info (server id 4242, non-blocking, starting from the very beginning)\n      | [2026-11-06T13:37:01.576037] [   info] event  : rotate (artificial)\n      | [2026-11-06T13:37:01.576222] [   info] event  : [info_only] - will not be written to the binary log file\n      | [2026-11-06T13:37:01.582530] [   info] storage: created a new binlog file: binlog.000001\n      | [2026-11-06T13:37:01.582807] [   info] event  : format_description\n      | [2026-11-06T13:37:01.583279] [   info] event  : previous_gtids_log (ignorable)\n      | [2026-11-06T13:37:01.583492] [   info] event  : rotate (artificial)\n      | [2026-11-06T13:37:01.583632] [   info] event  : [info_only] - will not be written to the binary log file\n      | [2026-11-06T13:37:01.583855] [   info] storage: closed binlog file left open: binlog.000001\n\nException: pbt::property_violation: PROPERTY VIOLATED: binlog_server fetch failed (killed by signal 6)",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/mysql_property_test/CrashInBinlogWithoutTransactionsMySQL.log)\n\n--- Failure: CrashInBinlogWithoutTransactionsMySQL (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/mysql_property_test.cpp:2825) ---\nFalsified after 1 test case (0 discarded):\n\n  auto max_binlog_size = 4096ul;\n  server 8.4.10-10, max_binlog_size 4096, gtid_mode ON\n  auto gtid_mode = false;\n  auto verify_checksum = false;\n  auto has_checkpoint_size = false;\n  auto has_checkpoint_interval = false;\n  auto encrypted = 1;\n  binlog_server: position, no checksum check\n  workload:\n  auto operations = 0ul;\n  auto fetch_before_crash = false;\n  kill -9 the server and restart it\n  binlog_server log:\n      | [2026-11-06T13:37:01.532846] [   info] mysql replication checksum verification: false\n      | [2026-11-06T13:37:01.533011] [   info] mysql replication mode: position\n      | [2026-11-06T13:37:01.538927] [   info] created binlog storage with the following backend: local filesystem - /home/tomislav.plavcic/ws/testruns/20261106-130738-asan_gcc14-ubsan/tmp/pbs-pbt-mysql-Eycvkb/vault\n      | [2026-11-06T13:37:01.539180] [   info] binlog storage initialized in position mode\n      | [2026-11-06T13:37:01.539306] [   info] binlog storage initialized on an empty directory\n      | [2026-11-06T13:37:01.539490] [   info] storage keyring status: keyring is not initialized\n      | [2026-11-06T13:37:01.539649] [   info] storage active KEK: active KEK is not set\n      | [2026-11-06T13:37:01.539812] [   info] storage encryption format: encryption format is not set\n      | [2026-11-06T13:37:01.545477] [   info] initialized mysql client library\n      | [2026-11-06T13:37:01.545755] [   info] mysql client version: 8.4.10-10\n      | [2026-11-06T13:37:01.574388] [   info] established connection to mysql server\n      | [2026-11-06T13:37:01.574626] [   info] mysql server version: 8.4.10-10\n      | [2026-11-06T13:37:01.574734] [   info] mysql protocol version: 10\n      | [2026-11-06T13:37:01.574827] [   info] mysql server connection info: 127.0.0.1 via TCP/IP\n      | [2026-11-06T13:37:01.574941] [   info] mysql connection character set: utf8mb4\n      | [2026-11-06T13:37:01.575549] [   info] switched to replication (checksum disabled, position mode)\n      | [2026-11-06T13:37:01.575709] [   info] replication info (server id 4242, non-blocking, starting from the very beginning)\n      | [2026-11-06T13:37:01.576037] [   info] event  : rotate (artificial)\n      | [2026-11-06T13:37:01.576222] [   info] event  : [info_only] - will not be written to the binary log file\n      | [2026-11-06T13:37:01.582530] [   info] storage: created a new binlog file: binlog.000001\n      | [2026-11-06T13:37:01.582807] [   info] event  : format_description\n      | [2026-11-06T13:37:01.583279] [   info] event  : previous_gtids_log (ignorable)\n      | [2026-11-06T13:37:01.583492] [   info] event  : rotate (artificial)\n      | [2026-11-06T13:37:01.583632] [   info] event  : [info_only] - will not be written to the binary log file\n      | [2026-11-06T13:37:01.583855] [   info] storage: closed binlog file left open: binlog.000001\n\nException: pbt::property_violation: PROPERTY VIOLATED: binlog_server fetch failed (killed by signal 6)",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=CrashInBinlogWithoutTransactionsMySQL",
      "duration": 0
     }
@@ -941,7 +941,7 @@
     {
      "test": "config_property_test::UpperCaseServerUuidIsRejected",
      "message": "PROPERTY VIOLATED: server_uuid with upper-case hex digits must be rejected     expected exception: std::exception     actual: no exception",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/config_property_test/UpperCaseServerUuidIsRejected.log)\n\n--- Failure: UpperCaseServerUuidIsRejected (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/config_property_test.cpp:826) ---\nFalsified after 1 test case (0 discarded):\n\n  auto draw_1 = std::string(\"trace\");\n  auto draw_2 = std::string(\"\");\n  auto draw_3 = false;\n  auto draw_4 = std::string(\"a\");\n  auto draw_5 = std::string(\"\");\n  auto draw_6 = 0u;\n  auto draw_7 = 0u;\n  auto draw_8 = 0u;\n  auto draw_9 = false;\n  auto draw_10 = false;\n  auto draw_11 = 0u;\n  auto draw_12 = 0u;\n  auto draw_13 = false;\n  auto draw_14 = false;\n  auto draw_15 = std::string(\"a\");\n  auto draw_16 = static_cast<unsigned short>(1);\n  auto draw_17 = 0u;\n  auto draw_18 = std::string(\"00000000-0000-0000-0000-000000000000\");\n  auto draw_19 = false;\n  auto draw_20 = 1u;\n  auto draw_21 = 1u;\n  auto draw_22 = true;\n  auto draw_23 = true;\n  auto draw_24 = false;\n  auto draw_25 = false;\n  auto draw_26 = false;\n  auto draw_27 = false;\n  config = {\"instance\":{\"local_settings_path\":\"/home/tomislav.plavcic/ws/testruns/20261106-130738-asan_gcc14-ubsan/tmp/pbs-pbt-config-dir-MGNAmq/local-settings\"},\"logger\":{\"level\":\"trace\",\"file\":\"\"},\"connection\":{\"dns_srv_name\":\"_mysql._tcp.example.com\",\"user\":\"a\",\"password\":\"\",\"connect_timeout\":0,\"read_timeout\":0,\"write_timeout\":0},\"replication\":{\"server_id\":0,\"idle_time\":0,\"verify_checksum\":false,\"mode\":\"position\"},\"replication_source\":{\"port\":1,\"server_id\":0,\"server_uuid\":\"00000000-0000-0000-0000-000000000000\",\"read_timeout\":1,\"write_timeout\":1,\"require_secure_transport\":true,\"ssl\":{\"cert\":\"/etc/pbs/listener_cert.pem\",\"key\":\"/etc/pbs/listener_cert_key.pem\"},\"authentication\":{\"user\":\"a\",\"password\":\"rpl_password\",\"plugin\":\"caching_sha2_password\"}},\"storage\":{\"backend\":\"file\",\"uri\":\"file:///home/user/vault\"}}\n  auto position = 0ul;\n  server_uuid = A0000000-0000-0000-0000-000000000000\n  config = {\"instance\":{\"local_settings_path\":\"/home/tomislav.plavcic/ws/testruns/20261106-130738-asan_gcc14-ubsan/tmp/pbs-pbt-config-dir-MGNAmq/local-settings\"},\"logger\":{\"level\":\"trace\",\"file\":\"\"},\"connection\":{\"dns_srv_name\":\"_mysql._tcp.example.com\",\"user\":\"a\",\"password\":\"\",\"connect_timeout\":0,\"read_timeout\":0,\"write_timeout\":0},\"replication\":{\"server_id\":0,\"idle_time\":0,\"verify_checksum\":false,\"mode\":\"position\"},\"replication_source\":{\"port\":1,\"server_id\":0,\"server_uuid\":\"A0000000-0000-0000-0000-000000000000\",\"read_timeout\":1,\"write_timeout\":1,\"require_secure_transport\":true,\"ssl\":{\"cert\":\"/etc/pbs/listener_cert.pem\",\"key\":\"/etc/pbs/listener_cert_key.pem\"},\"authentication\":{\"user\":\"a\",\"password\":\"rpl_password\",\"plugin\":\"caching_sha2_password\"}},\"storage\":{\"backend\":\"file\",\"uri\":\"file:///home/user/vault\"}}\n\nException: pbt::property_violation: PROPERTY VIOLATED: server_uuid with upper-case hex digits must be rejected\n    expected exception: std::exception\n    actual: no exception",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/config_property_test/UpperCaseServerUuidIsRejected.log)\n\n--- Failure: UpperCaseServerUuidIsRejected (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/config_property_test.cpp:826) ---\nFalsified after 1 test case (0 discarded):\n\n  auto draw_1 = std::string(\"trace\");\n  auto draw_2 = std::string(\"\");\n  auto draw_3 = false;\n  auto draw_4 = std::string(\"a\");\n  auto draw_5 = std::string(\"\");\n  auto draw_6 = 0u;\n  auto draw_7 = 0u;\n  auto draw_8 = 0u;\n  auto draw_9 = false;\n  auto draw_10 = false;\n  auto draw_11 = 0u;\n  auto draw_12 = 0u;\n  auto draw_13 = false;\n  auto draw_14 = false;\n  auto draw_15 = std::string(\"a\");\n  auto draw_16 = static_cast<unsigned short>(1);\n  auto draw_17 = 0u;\n  auto draw_18 = std::string(\"00000000-0000-0000-0000-000000000000\");\n  auto draw_19 = false;\n  auto draw_20 = 1u;\n  auto draw_21 = 1u;\n  auto draw_22 = true;\n  auto draw_23 = true;\n  auto draw_24 = false;\n  auto draw_25 = false;\n  auto draw_26 = false;\n  auto draw_27 = false;\n  config = {\"instance\":{\"local_settings_path\":\"/home/tomislav.plavcic/ws/testruns/20261106-130738-asan_gcc14-ubsan/tmp/pbs-pbt-config-dir-MGNAmq/local-settings\"},\"logger\":{\"level\":\"trace\",\"file\":\"\"},\"connection\":{\"dns_srv_name\":\"_mysql._tcp.example.com\",\"user\":\"a\",\"password\":\"\",\"connect_timeout\":0,\"read_timeout\":0,\"write_timeout\":0},\"replication\":{\"server_id\":0,\"idle_time\":0,\"verify_checksum\":false,\"mode\":\"position\"},\"replication_source\":{\"port\":1,\"server_id\":0,\"server_uuid\":\"00000000-0000-0000-0000-000000000000\",\"read_timeout\":1,\"write_timeout\":1,\"require_secure_transport\":true,\"ssl\":{\"cert\":\"/etc/pbs/listener_cert.pem\",\"key\":\"/etc/pbs/listener_cert_key.pem\"},\"authentication\":{\"user\":\"a\",\"password\":\"rpl_password\",\"plugin\":\"caching_sha2_password\"}},\"storage\":{\"backend\":\"file\",\"uri\":\"file:///home/user/vault\"}}\n  auto position = 0ul;\n  server_uuid = A0000000-0000-0000-0000-000000000000\n  config = {\"instance\":{\"local_settings_path\":\"/home/tomislav.plavcic/ws/testruns/20261106-130738-asan_gcc14-ubsan/tmp/pbs-pbt-config-dir-MGNAmq/local-settings\"},\"logger\":{\"level\":\"trace\",\"file\":\"\"},\"connection\":{\"dns_srv_name\":\"_mysql._tcp.example.com\",\"user\":\"a\",\"password\":\"\",\"connect_timeout\":0,\"read_timeout\":0,\"write_timeout\":0},\"replication\":{\"server_id\":0,\"idle_time\":0,\"verify_checksum\":false,\"mode\":\"position\"},\"replication_source\":{\"port\":1,\"server_id\":0,\"server_uuid\":\"A0000000-0000-0000-0000-000000000000\",\"read_timeout\":1,\"write_timeout\":1,\"require_secure_transport\":true,\"ssl\":{\"cert\":\"/etc/pbs/listener_cert.pem\",\"key\":\"/etc/pbs/listener_cert_key.pem\"},\"authentication\":{\"user\":\"a\",\"password\":\"rpl_password\",\"plugin\":\"caching_sha2_password\"}},\"storage\":{\"backend\":\"file\",\"uri\":\"file:///home/user/vault\"}}\n\nException: pbt::property_violation: PROPERTY VIOLATED: server_uuid with upper-case hex digits must be rejected\n    expected exception: std::exception\n    actual: no exception",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/config_property_test --run_test=UpperCaseServerUuidIsRejected",
      "duration": 0
     }
@@ -965,8 +965,8 @@
    "failures": [
     {
      "test": "mysql_property_test::ListenerRejectsInvalidDumpRequestsMySQL",
-     "message": "PROPERTY VIOLATED: the listener did not answer an invalid dump request with an error (inside an event)",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/mysql_property_test/ListenerRejectsInvalidDumpRequestsMySQL.log)\n\n--- Failure: ListenerRejectsInvalidDumpRequestsMySQL (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/mysql_property_test.cpp:2582) ---\nFalsified after 1 test case (0 discarded):\n\n  auto max_binlog_size = 4096ul;\n  server 8.4.10-10, max_binlog_size 4096, gtid_mode ON\n  auto gtid_mode = false;\n  auto verify_checksum = false;\n  auto has_checkpoint_size = false;\n  auto has_checkpoint_interval = false;\n  auto encrypted = 1;\n  binlog_server: position, no checksum check\n  workload:\n  auto operations = 0ul;\n    insert 1 row(s)\n  auto binlog = 0ul;\n  auto request = std::string(\"unknown binlog\");\n  auto other_base = false;\n  dump binlog.000002:4 (unknown binlog)\n  listener: mysql_binlog_fetch: Lost connection to MySQL server during query, 0 events\n\nException: pbt::property_violation: PROPERTY VIOLATED: the listener did not answer an invalid dump request with an error (unknown binlog)",
+     "message": "PROPERTY VIOLATED: the listener did not answer an invalid dump request with an error (beyond the end)",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/mysql_property_test/ListenerRejectsInvalidDumpRequestsMySQL.log)\n\n--- Failure: ListenerRejectsInvalidDumpRequestsMySQL (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/mysql_property_test.cpp:2582) ---\nFalsified after 1 test case (0 discarded):\n\n  auto max_binlog_size = 4096ul;\n  server 8.4.10-10, max_binlog_size 4096, gtid_mode ON\n  auto gtid_mode = false;\n  auto verify_checksum = false;\n  auto has_checkpoint_size = false;\n  auto has_checkpoint_interval = false;\n  auto encrypted = 1;\n  binlog_server: position, no checksum check\n  workload:\n  auto operations = 0ul;\n    insert 1 row(s)\n  auto binlog = 0ul;\n  auto request = std::string(\"unknown binlog\");\n  auto other_base = false;\n  dump binlog.000002:4 (unknown binlog)\n  listener: mysql_binlog_fetch: Lost connection to MySQL server during query, 0 events\n\nException: pbt::property_violation: PROPERTY VIOLATED: the listener did not answer an invalid dump request with an error (unknown binlog)",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=ListenerRejectsInvalidDumpRequestsMySQL",
      "duration": 0
     }
@@ -1024,8 +1024,8 @@
    "failures": [
     {
      "test": "mysql_property_test::SecondWriterKeepsStorageConsistentMySQL",
-     "message": "PROPERTY VIOLATED: stored binlog.000001 differs from the server's file: first difference at offset 0 (server 301022 bytes, stored 301022 bytes; server fe62696ed",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/mysql_property_test/SecondWriterKeepsStorageConsistentMySQL.log",
+     "message": "PROPERTY VIOLATED: stored rw.000001: binlog magic",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/mysql_property_test/SecondWriterKeepsStorageConsistentMySQL.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=SecondWriterKeepsStorageConsistentMySQL",
      "duration": 0
     }
@@ -1064,15 +1064,7 @@
    "impact": "Valid configuration, normal operation: any read-only operation that overlaps a write by `pull` on the file backend can fail, roughly once per few thousand calls with frequent checkpoints. The storage is not affected; retrying succeeds. The S3 backend lists objects differently and was not seen failing this way.",
    "severity": "medium",
    "status": "open",
-   "failures": [
-    {
-     "test": "mysql_property_test::ListDuringPullIsConsistentMySQL",
-     "message": "PROPERTY VIOLATED: list during pull failed (exit code 1)",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/mysql_property_test/ListDuringPullIsConsistentMySQL.log",
-     "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=ListDuringPullIsConsistentMySQL",
-     "duration": 0
-    }
-   ],
+   "failures": [],
    "properties": [
     "mysql_property_test::ListDuringPullIsConsistentMySQL"
    ]
@@ -1133,7 +1125,7 @@
     {
      "test": "mysql_property_test::UnencryptedFirstLoginWorksMySQL",
      "message": "PROPERTY VIOLATED: fetch without TLS could not log in as a new caching_sha2_password account (exit code 1)",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/mysql_property_test/UnencryptedFirstLoginWorksMySQL.log)\n\n--- Failure: UnencryptedFirstLoginWorksMySQL (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/mysql_property_test.cpp:5818) ---\nFalsified after 1 test case (0 discarded):\n\n  auto max_binlog_size = 4096ul;\n  server 8.4.10-10, max_binlog_size 4096, gtid_mode ON\n  auto server_tls = true;\n  auto gtid_mode = false;\n  auto verify_checksum = false;\n  auto has_checkpoint_size = false;\n  auto has_checkpoint_interval = false;\n  auto encrypted = 1;\n  server: TLS with a certificate for 127.0.0.1; binlog_server: position, no checksum check, MySQL user pbt_tls, ssl {\"mode\":\"disabled\"}\n    insert 1 row(s)\n  binlog_server log:\n      | [2026-11-06T14:28:24.758246] [       ] application version: 0.5.0\n      | [2026-11-06T14:28:24.758406] [       ] 'fetch' operation mode specified\n      | [2026-11-06T14:28:24.759543] [   info] set custom handlers for SIGINT and SIGTERM signals\n      | [2026-11-06T14:28:24.759679] [   info] keyring configuration options are not specified\n      | [2026-11-06T14:28:24.760104] [   info] binlog storage backend type: file\n      | [2026-11-06T14:28:24.760722] [   info] binlog storage backend URI (masked): file:///home/tomislav.plavcic/ws/testruns/20261106-130738-asan_gcc14-ubsan/tmp/pbs-pbt-mysql-e3TJVe/vault\n      | [2026-11-06T14:28:24.760960] [   info] mysql connection string: pbt_tls@127.0.0.1:13306 (password ***hidden***)\n      | [2026-11-06T14:28:24.761177] [   info] mysql connect timeout (seconds): 10\n      | [2026-11-06T14:28:24.761351] [   info] mysql read timeout (seconds): 1\n      | [2026-11-06T14:28:24.761521] [   info] mysql write timeout (seconds): 10\n      | [2026-11-06T14:28:24.761714] [   info] SSL mode: disabled\n      | [2026-11-06T14:28:24.761876] [   info] mysql replication server id: 4242\n      | [2026-11-06T14:28:24.762052] [   info] mysql replication idle time (seconds): 1\n      | [2026-11-06T14:28:24.762249] [   info] mysql replication checksum verification: false\n      | [2026-11-06T14:28:24.762420] [   info] mysql replication mode: position\n      | [2026-11-06T14:28:24.766176] [   info] created binlog storage with the following backend: local filesystem - /home/tomislav.plavcic/ws/testruns/20261106-130738-asan_gcc14-ubsan/tmp/pbs-pbt-mysql-e3TJVe/vault\n      | [2026-11-06T14:28:24.766381] [   info] binlog storage initialized in position mode\n      | [2026-11-06T14:28:24.766516] [   info] binlog storage initialized on an empty directory\n      | [2026-11-06T14:28:24.766647] [   info] storage keyring status: keyring is not initialized\n      | [2026-11-06T14:28:24.766807] [   info] storage active KEK: active KEK is not set\n      | [2026-11-06T14:28:24.766929] [   info] storage encryption format: encryption format is not set\n      | [2026-11-06T14:28:24.772080] [   info] initialized mysql client library\n      | [2026-11-06T14:28:24.772330] [   info] mysql client version: 8.4.10-10\n      | [2026-11-06T14:28:24.781677] [  error] unable to establish connection to mysql server\n      | [2026-11-06T14:28:24.782155] [  error] fetching binlog events loop did not reach EOF\n\nException: pbt::property_violation: PROPERTY VIOLATED: fetch without TLS could not log in as a new caching_sha2_password account (exit code 1)",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/mysql_property_test/UnencryptedFirstLoginWorksMySQL.log)\n\n--- Failure: UnencryptedFirstLoginWorksMySQL (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/mysql_property_test.cpp:5818) ---\nFalsified after 1 test case (0 discarded):\n\n  auto max_binlog_size = 4096ul;\n  server 8.4.10-10, max_binlog_size 4096, gtid_mode ON\n  auto server_tls = true;\n  auto gtid_mode = false;\n  auto verify_checksum = false;\n  auto has_checkpoint_size = false;\n  auto has_checkpoint_interval = false;\n  auto encrypted = 1;\n  server: TLS with a certificate for 127.0.0.1; binlog_server: position, no checksum check, MySQL user pbt_tls, ssl {\"mode\":\"disabled\"}\n    insert 1 row(s)\n  binlog_server log:\n      | [2026-11-06T14:28:24.758246] [       ] application version: 0.5.0\n      | [2026-11-06T14:28:24.758406] [       ] 'fetch' operation mode specified\n      | [2026-11-06T14:28:24.759543] [   info] set custom handlers for SIGINT and SIGTERM signals\n      | [2026-11-06T14:28:24.759679] [   info] keyring configuration options are not specified\n      | [2026-11-06T14:28:24.760104] [   info] binlog storage backend type: file\n      | [2026-11-06T14:28:24.760722] [   info] binlog storage backend URI (masked): file:///home/tomislav.plavcic/ws/testruns/20261106-130738-asan_gcc14-ubsan/tmp/pbs-pbt-mysql-e3TJVe/vault\n      | [2026-11-06T14:28:24.760960] [   info] mysql connection string: pbt_tls@127.0.0.1:13306 (password ***hidden***)\n      | [2026-11-06T14:28:24.761177] [   info] mysql connect timeout (seconds): 10\n      | [2026-11-06T14:28:24.761351] [   info] mysql read timeout (seconds): 1\n      | [2026-11-06T14:28:24.761521] [   info] mysql write timeout (seconds): 10\n      | [2026-11-06T14:28:24.761714] [   info] SSL mode: disabled\n      | [2026-11-06T14:28:24.761876] [   info] mysql replication server id: 4242\n      | [2026-11-06T14:28:24.762052] [   info] mysql replication idle time (seconds): 1\n      | [2026-11-06T14:28:24.762249] [   info] mysql replication checksum verification: false\n      | [2026-11-06T14:28:24.762420] [   info] mysql replication mode: position\n      | [2026-11-06T14:28:24.766176] [   info] created binlog storage with the following backend: local filesystem - /home/tomislav.plavcic/ws/testruns/20261106-130738-asan_gcc14-ubsan/tmp/pbs-pbt-mysql-e3TJVe/vault\n      | [2026-11-06T14:28:24.766381] [   info] binlog storage initialized in position mode\n      | [2026-11-06T14:28:24.766516] [   info] binlog storage initialized on an empty directory\n      | [2026-11-06T14:28:24.766647] [   info] storage keyring status: keyring is not initialized\n      | [2026-11-06T14:28:24.766807] [   info] storage active KEK: active KEK is not set\n      | [2026-11-06T14:28:24.766929] [   info] storage encryption format: encryption format is not set\n      | [2026-11-06T14:28:24.772080] [   info] initialized mysql client library\n      | [2026-11-06T14:28:24.772330] [   info] mysql client version: 8.4.10-10\n      | [2026-11-06T14:28:24.781677] [  error] unable to establish connection to mysql server\n      | [2026-11-06T14:28:24.782155] [  error] fetching binlog events loop did not reach EOF\n\nException: pbt::property_violation: PROPERTY VIOLATED: fetch without TLS could not log in as a new caching_sha2_password account (exit code 1)",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=UnencryptedFirstLoginWorksMySQL",
      "duration": 0
     }
@@ -1192,7 +1184,7 @@
     {
      "test": "mysql_property_test::HeartbeatVersionFollowsDumpFlagMySQL",
      "message": "PROPERTY VIOLATED: heartbeat event type with USE_HEARTBEAT_EVENT_V2 not set     actual:   '41'     expected: '27'",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/mysql_property_test/HeartbeatVersionFollowsDumpFlagMySQL.log)\n\n--- Failure: HeartbeatVersionFollowsDumpFlagMySQL (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/mysql_property_test.cpp:6508) ---\nFalsified after 1 test case (0 discarded):\n\n  auto max_binlog_size = 4096ul;\n  server 8.4.10-10, max_binlog_size 4096, gtid_mode ON\n  auto gtid_mode = false;\n  auto verify_checksum = false;\n  auto has_checkpoint_size = false;\n  auto has_checkpoint_interval = false;\n  auto encrypted = 1;\n    insert 1 row(s)\n  auto use_heartbeat_event_v2 = false;\n  binlog_server: position, no checksum check; dump flag USE_HEARTBEAT_EVENT_V2 not set\n\nException: pbt::property_violation: PROPERTY VIOLATED: heartbeat event type with USE_HEARTBEAT_EVENT_V2 not set\n    actual:   '41'\n    expected: '27'",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/mysql_property_test/HeartbeatVersionFollowsDumpFlagMySQL.log)\n\n--- Failure: HeartbeatVersionFollowsDumpFlagMySQL (/home/tomislav.plavcic/ws/percona-binlog-server/tests/property/mysql_property_test.cpp:6508) ---\nFalsified after 1 test case (0 discarded):\n\n  auto max_binlog_size = 4096ul;\n  server 8.4.10-10, max_binlog_size 4096, gtid_mode ON\n  auto gtid_mode = false;\n  auto verify_checksum = false;\n  auto has_checkpoint_size = false;\n  auto has_checkpoint_interval = false;\n  auto encrypted = 1;\n    insert 1 row(s)\n  auto use_heartbeat_event_v2 = false;\n  binlog_server: position, no checksum check; dump flag USE_HEARTBEAT_EVENT_V2 not set\n\nException: pbt::property_violation: PROPERTY VIOLATED: heartbeat event type with USE_HEARTBEAT_EVENT_V2 not set\n    actual:   '41'\n    expected: '27'",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=HeartbeatVersionFollowsDumpFlagMySQL",
      "duration": 0
     }
@@ -1217,7 +1209,7 @@
     {
      "test": "mysql_property_test::ListenerRequiresSecureTransportMySQL",
      "message": "PROPERTY VIOLATED: the listener refused a client without TLS without an error packet: connect: Lost connection to MySQL server during query",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/mysql_property_test/ListenerRequiresSecureTransportMySQL.log)\n\nHegel report: Jenkins #24 artifact results/logs/mysql_property_test/ListenerRequiresSecureTransportMySQL.log",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/mysql_property_test/ListenerRequiresSecureTransportMySQL.log)\n\nHegel report: Jenkins #24 artifact results/logs/mysql_property_test/ListenerRequiresSecureTransportMySQL.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=ListenerRequiresSecureTransportMySQL",
      "duration": 0
     }
@@ -1243,7 +1235,7 @@
     {
      "test": "mysql_property_test::HeartbeatsContinueAfterRotationMySQL",
      "message": "PROPERTY VIOLATED: heartbeats in 3000 ms idle after the rotation with a 250 ms period: 0",
-     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #53 artifact results/logs/mysql_property_test/HeartbeatsContinueAfterRotationMySQL.log)\n\nFalsified after 1 test case (0 discarded):\n  server 8.0.46, max_binlog_size 4096, gtid_mode ON\n  binlog_server: position, no checksum check\n  workload:\n    insert 1 row(s)\n  blocking dump from binlog.000001:449, heartbeat period 250 ms; after 300 ms FLUSH BINARY LOGS, then quiet\n  3 event(s), the last type 4 (ROTATE), log_pos 493; 2 heartbeat(s), 0 after the last event\n  storage after the dump: binlog.000001 (493 bytes), binlog.000002 (4 bytes)\n  binlog_server log: sender : fetched EOF / sender : switched to a new binlog file binlog.000002",
+     "report": "(Counterexample of an earlier run; this run's Hegel report is in the Jenkins #54 artifact results/logs/mysql_property_test/HeartbeatsContinueAfterRotationMySQL.log)\n\nFalsified after 1 test case (0 discarded):\n  server 8.0.46, max_binlog_size 4096, gtid_mode ON\n  binlog_server: position, no checksum check\n  workload:\n    insert 1 row(s)\n  blocking dump from binlog.000001:449, heartbeat period 250 ms; after 300 ms FLUSH BINARY LOGS, then quiet\n  3 event(s), the last type 4 (ROTATE), log_pos 493; 2 heartbeat(s), 0 after the last event\n  storage after the dump: binlog.000001 (493 bytes), binlog.000002 (4 bytes)\n  binlog_server log: sender : fetched EOF / sender : switched to a new binlog file binlog.000002",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=HeartbeatsContinueAfterRotationMySQL",
      "duration": 0
     }
@@ -1285,7 +1277,7 @@
     {
      "test": "mysql_property_test::GtidDumpAheadOfSourceIsRefusedMySQL",
      "message": "PROPERTY VIOLATED: the listener served a GTID set the MySQL source refuses (ahead of the source)",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/mysql_property_test/GtidDumpAheadOfSourceIsRefusedMySQL.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/mysql_property_test/GtidDumpAheadOfSourceIsRefusedMySQL.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=GtidDumpAheadOfSourceIsRefusedMySQL",
      "duration": 0
     }
@@ -1313,6 +1305,13 @@
      "message": "PROPERTY VIOLATED: a first load next to other first loads failed: cannot rename instance id tmp file: No such file or directory",
      "report": "Jenkins #25: \"cannot open path for fsync: No such file or directory\" (the other process renamed instance_id.tmp before this one fsynced it).\nSandbox: 2 concurrent loads, round 0: load 0 failed: cannot rename instance id tmp file: No such file or directory",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/config_property_test --run_test=ConcurrentFirstLoadsAgreeOnInstanceId",
+     "duration": 0
+    },
+    {
+     "test": "mysql_property_test::ListDuringPullIsConsistentMySQL",
+     "message": "PROPERTY VIOLATED: binlog_server pull exited on its own (exit code 1)",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/mysql_property_test/ListDuringPullIsConsistentMySQL.log",
+     "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=ListDuringPullIsConsistentMySQL",
      "duration": 0
     }
    ]
@@ -1385,7 +1384,7 @@
    "failures": [
     {
      "test": "mysql_property_test::PullStopsPromptlyWithIdleSourceMySQL",
-     "message": "PROPERTY VIOLATED: pull took 8206 ms to stop after SIGTERM with an idle source (read_timeout 10 s)",
+     "message": "PROPERTY VIOLATED: pull took 8205 ms to stop after SIGTERM with an idle source (read_timeout 10 s)",
      "report": "Falsified after 1 test case (sandbox, MySQL 8.0.46):\n  binlog_server: position, no checksum check, read_timeout 10 s\n  workload: insert 1 row(s)\n  a blocking dump client connected; source idle for 500 ms, then SIGTERM\n  pull stopped 8212 ms after SIGTERM, the client's connection ended after 8212 ms\nWithout a client (drawing restricted): pull stopped 8214 ms after SIGTERM. Jenkins #25: 8205 ms.",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=PullStopsPromptlyWithIdleSourceMySQL",
      "duration": 0
@@ -1435,7 +1434,7 @@
    "failures": [
     {
      "test": "mysql_property_test::S3UploadVolumeIsLinearMySQL",
-     "message": "PROPERTY VIOLATED: fetch uploaded 10630615 bytes to S3 for 414258 stored binlog bytes (checkpoint_size 1)",
+     "message": "PROPERTY VIOLATED: fetch uploaded 10315289 bytes to S3 for 570028 stored binlog bytes (checkpoint_size 4K)",
      "report": "Falsified after 4 test cases (sandbox, MySQL 8.0.46, SeaweedFS):\n  binlog_server: position, no checksum check, checkpoint_size 1, S3 storage (max_binlog_size 1 GiB)\n  20 transactions of a 4000 byte row\n  stored 85797 byte(s) in 1 binlog(s); uploaded 929461 byte(s) in 44 PUT request(s) (10 x the binlog bytes); bound 650607\nJenkins #27: checkpoint_size 16K: 1971928 bytes uploaded for 325798 stored (6.1x).",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=S3UploadVolumeIsLinearMySQL",
      "duration": 0
@@ -1460,8 +1459,8 @@
    "failures": [
     {
      "test": "mysql_property_test::ReadOnlyCommandsLeaveStorageUnchangedMySQL",
-     "message": "PROPERTY VIOLATED: a read-only command changed the storage: 'metadata.json' changed (31 -> 54 bytes);",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/mysql_property_test/ReadOnlyCommandsLeaveStorageUnchangedMySQL.log",
+     "message": "PROPERTY VIOLATED: a read-only command changed the storage: 'metadata.json' changed (27 -> 50 bytes);",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/mysql_property_test/ReadOnlyCommandsLeaveStorageUnchangedMySQL.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=ReadOnlyCommandsLeaveStorageUnchangedMySQL",
      "duration": 0
     }
@@ -1485,7 +1484,7 @@
    "failures": [
     {
      "test": "mysql_property_test::LargeEventsAreStoredAndServedMySQL",
-     "message": "PROPERTY VIOLATED: a dump with a 16800048 byte event failed: mysql_binlog_fetch: Lost connection to MySQL server during query",
+     "message": "PROPERTY VIOLATED: a dump with a 20000048 byte event failed: mysql_binlog_fetch: Lost connection to MySQL server during query",
      "report": "Falsified after 3 test cases (sandbox, MySQL 8.0.46):\n  binlog_server: position, no checksum check\n  insert a 16800000 byte row, then 1 small row\n  largest stored event: 16800048 bytes   (fetch stored the binlog byte for byte)\n  binlog_server log:\n    sender : block too small for first event (needs 16800048 bytes)\n    sender : parsed event block with 1 matching events, actual size 16800048 byte(s)\n    net    : generated binlog event packet for 127.0.0.1:50060\n    [error] net    : system error caught in session 127.0.0.1:50060: system:90",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=LargeEventsAreStoredAndServedMySQL",
      "duration": 0
@@ -1537,7 +1536,7 @@
     {
      "test": "storage_property_test::CrashWhileCreatingLaterBinlogIsRecovered",
      "message": "PROPERTY VIOLATED: storage cannot be reopened after a crash while creating a binlog: storage contains an object that is not referenced in the binlog index",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/storage_property_test/CrashWhileCreatingLaterBinlogIsRecovered.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/storage_property_test/CrashWhileCreatingLaterBinlogIsRecovered.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/storage_property_test --run_test=CrashWhileCreatingLaterBinlogIsRecovered",
      "duration": 0
     }
@@ -1612,7 +1611,7 @@
     {
      "test": "mysql_property_test::ListenerRecoversFromDescriptorExhaustionMySQL",
      "message": "PROPERTY VIOLATED: the listener did not accept connections again in 15 s after it ran out of file descriptors (pull still running; last dump: connect: Lost conn",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/mysql_property_test/ListenerRecoversFromDescriptorExhaustionMySQL.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/mysql_property_test/ListenerRecoversFromDescriptorExhaustionMySQL.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=ListenerRecoversFromDescriptorExhaustionMySQL",
      "duration": 0
     }
@@ -1637,7 +1636,7 @@
     {
      "test": "storage_property_test::StorageStartedWithoutEncryptionKeepsEncrypting",
      "message": "PROPERTY VIOLATED: started without an 'encryption' section but with the keyring, the storage of encrypted binlogs wrote binlog.000002 in plaintext without an er",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/storage_property_test/StorageStartedWithoutEncryptionKeepsEncrypting.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/storage_property_test/StorageStartedWithoutEncryptionKeepsEncrypting.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/storage_property_test --run_test=StorageStartedWithoutEncryptionKeepsEncrypting",
      "duration": 0
     }
@@ -1663,14 +1662,14 @@
     {
      "test": "storage_property_test::EncryptedBinlogStrippedOfEncryptionIsNotServed",
      "message": "PROPERTY VIOLATED: a binlog stripped of its encryption was served as plaintext without an error",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/storage_property_test/EncryptedBinlogStrippedOfEncryptionIsNotServed.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/storage_property_test/EncryptedBinlogStrippedOfEncryptionIsNotServed.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/storage_property_test --run_test=EncryptedBinlogStrippedOfEncryptionIsNotServed",
      "duration": 0
     },
     {
      "test": "storage_property_test::TamperedEncryptedBinlogIsDetected",
      "message": "PROPERTY VIOLATED: a change to encrypted binlog data was read back without an error (1 byte(s) XORed with 01 at offset 4 of binlog.000001 (5 bytes, data cipher",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/storage_property_test/TamperedEncryptedBinlogIsDetected.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/storage_property_test/TamperedEncryptedBinlogIsDetected.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/storage_property_test --run_test=TamperedEncryptedBinlogIsDetected",
      "duration": 0
     }
@@ -1695,7 +1694,7 @@
     {
      "test": "mysql_property_test::ListenerDoesNotServeCorruptedEventsMySQL",
      "message": "PROPERTY VIOLATED: the listener sent a stored event whose CRC32 does not match (corrupted in the storage) without an error",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/mysql_property_test/ListenerDoesNotServeCorruptedEventsMySQL.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/mysql_property_test/ListenerDoesNotServeCorruptedEventsMySQL.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=ListenerDoesNotServeCorruptedEventsMySQL",
      "duration": 0
     }
@@ -1745,8 +1744,8 @@
    "failures": [
     {
      "test": "storage_property_test::StorageFilesAreNotWorldAccessible",
-     "message": "PROPERTY VIOLATED: storage files accessible to other users (umask 0): binlog.000001 666; binlog.index 666; binlog.000001.json 666; metadata.json 666;",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/storage_property_test/StorageFilesAreNotWorldAccessible.log",
+     "message": "PROPERTY VIOLATED: storage files accessible to other users (umask 0): binlog.000001.json 666; metadata.json 666; binlog.000001 666; binlog.index 666;",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/storage_property_test/StorageFilesAreNotWorldAccessible.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/storage_property_test --run_test=StorageFilesAreNotWorldAccessible",
      "duration": 0
     }
@@ -1771,7 +1770,7 @@
     {
      "test": "storage_property_test::StorageNeverWritesThroughSymlinks",
      "message": "PROPERTY VIOLATED: PBS wrote through a symlink planted in the storage directory (binlog.000002 -> a file outside the storage)",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/storage_property_test/StorageNeverWritesThroughSymlinks.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/storage_property_test/StorageNeverWritesThroughSymlinks.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/storage_property_test --run_test=StorageNeverWritesThroughSymlinks",
      "duration": 0
     }
@@ -1829,8 +1828,8 @@
    "failures": [
     {
      "test": "mysql_property_test::EditedStoredGtidsDoNotSkipTransactionsMySQL",
-     "message": "PROPERTY VIOLATED: fetch exited 0 but never stored the transactions a605a378-f20e-11f1-9225-0242ac110002:3 whose GTIDs were added to the stored metadata",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/mysql_property_test/EditedStoredGtidsDoNotSkipTransactionsMySQL.log",
+     "message": "PROPERTY VIOLATED: fetch exited 0 but never stored the transactions 784113ad-f24a-11f1-873d-0242ac110002:3 whose GTIDs were added to the stored metadata",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/mysql_property_test/EditedStoredGtidsDoNotSkipTransactionsMySQL.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=EditedStoredGtidsDoNotSkipTransactionsMySQL",
      "duration": 0
     }
@@ -1854,8 +1853,8 @@
    "failures": [
     {
      "test": "storage_property_test::ReplacedKekBytesAreRefused",
-     "message": "PROPERTY VIOLATED: with the keyring's bytes for KEK 'kek' replaced, the storage wrote binlog.000003 without an error, and it cannot be read with the original ke",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/storage_property_test/ReplacedKekBytesAreRefused.log",
+     "message": "PROPERTY VIOLATED: with the keyring's bytes for KEK 'kek' replaced, the storage wrote binlog.000002 without an error, and it cannot be read with the original ke",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/storage_property_test/ReplacedKekBytesAreRefused.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/storage_property_test --run_test=ReplacedKekBytesAreRefused",
      "duration": 0
     }
@@ -1875,9 +1874,18 @@
    "impact": "Binlog files grow without bound for fetch run from cron with a low transaction rate (or a pull that reconnects often): purge_binlogs cannot free space below one huge binlog, and replicas / point-in-time recovery read much larger files than configured.",
    "properties": [
     "mysql_property_test::RewriteFileSizeIsHonouredAcrossFetchesMySQL",
-    "mysql_property_test::InterruptedPurgeIsRecoveredMySQL"
+    "mysql_property_test::InterruptedPurgeIsRecoveredMySQL",
+    "mysql_property_test::RewriteFileSizeIsHonouredAcrossPullReconnectsMySQL"
    ],
-   "failures": []
+   "failures": [
+    {
+     "test": "mysql_property_test::RewriteFileSizeIsHonouredAcrossPullReconnectsMySQL",
+     "message": "PROPERTY VIOLATED: a transaction starts at rw.000001:1040, at or beyond rewrite.file_size 1024 (the binlog was not rotated across a pull reconnect)",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/mysql_property_test/RewriteFileSizeIsHonouredAcrossPullReconnectsMySQL.log (first run).",
+     "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=RewriteFileSizeIsHonouredAcrossPullReconnectsMySQL",
+     "duration": 0
+    }
+   ]
   },
   {
    "id": "PBT-077",
@@ -1898,7 +1906,7 @@
     {
      "test": "storage_property_test::StrippedEncryptionRecordDoesNotTurnOffEncryption",
      "message": "PROPERTY VIOLATED: with the encryption record removed from binlog.000001.json, the storage appended 8 bytes in plaintext to an encrypted storage without an erro",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/storage_property_test/StrippedEncryptionRecordDoesNotTurnOffEncryption.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/storage_property_test/StrippedEncryptionRecordDoesNotTurnOffEncryption.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/storage_property_test --run_test=StrippedEncryptionRecordDoesNotTurnOffEncryption",
      "duration": 0
     }
@@ -1923,7 +1931,7 @@
     {
      "test": "mysql_property_test::ListenerLogIsNotForgeableMySQL",
      "message": "PROPERTY VIOLATED: pull logged client input unescaped (line feed in a statement): a client forged a log line of its own: '[1999-01-01T00:00:00.000000] [  error]",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/mysql_property_test/ListenerLogIsNotForgeableMySQL.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/mysql_property_test/ListenerLogIsNotForgeableMySQL.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=ListenerLogIsNotForgeableMySQL",
      "duration": 0
     }
@@ -1972,8 +1980,8 @@
    "failures": [
     {
      "test": "mysql_property_test::LoweredTransactionLengthIsNotStoredMySQL",
-     "message": "PROPERTY VIOLATED: after the attacked run: the storage holds a transaction that is not the source's (cut short or altered): server #3 (a605a378-f20e-11f1-9225-0",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/mysql_property_test/LoweredTransactionLengthIsNotStoredMySQL.log",
+     "message": "PROPERTY VIOLATED: after the attacked run: the storage holds a transaction that is not the source's (cut short or altered): server #3 (784113ad-f24a-11f1-873d-0",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/mysql_property_test/LoweredTransactionLengthIsNotStoredMySQL.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=LoweredTransactionLengthIsNotStoredMySQL",
      "duration": 0
     }
@@ -1998,7 +2006,7 @@
     {
      "test": "mysql_property_test::CollectorMemoryDoesNotGrowWithDataMySQL",
      "message": "PROPERTY VIOLATED: fetch of 256 transactions of 1 MiB (no checkpoint settings) used 516 MiB more memory than a fetch of one 1 MiB transaction (bound 96 MiB)",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/mysql_property_test/CollectorMemoryDoesNotGrowWithDataMySQL.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/mysql_property_test/CollectorMemoryDoesNotGrowWithDataMySQL.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=CollectorMemoryDoesNotGrowWithDataMySQL",
      "duration": 0
     }
@@ -2023,7 +2031,7 @@
     {
      "test": "mysql_property_test::UnverifiedSourceIsRefusedByDefaultMySQL",
      "message": "PROPERTY VIOLATED: fetch without an 'ssl' section replicated from a source whose identity it did not verify (TLS with a certificate for 127.0.0.1) and exited 0",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/mysql_property_test/UnverifiedSourceIsRefusedByDefaultMySQL.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/mysql_property_test/UnverifiedSourceIsRefusedByDefaultMySQL.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=UnverifiedSourceIsRefusedByDefaultMySQL",
      "duration": 0
     }
@@ -2048,7 +2056,7 @@
     {
      "test": "mysql_property_test::SourceBinlogNamesDoNotTouchOtherFilesMySQL",
      "message": "PROPERTY VIOLATED: after the source named its next binlog 'binlog.000001\\0.000002' (nul_existing_binlog): binlog.000001 lost its data (452 bytes before, 125 now",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/mysql_property_test/SourceBinlogNamesDoNotTouchOtherFilesMySQL.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/mysql_property_test/SourceBinlogNamesDoNotTouchOtherFilesMySQL.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=SourceBinlogNamesDoNotTouchOtherFilesMySQL",
      "duration": 0
     }
@@ -2073,7 +2081,7 @@
     {
      "test": "mysql_property_test::ReannouncedBinlogGetsNoSecondPreambleMySQL",
      "message": "PROPERTY VIOLATED: after the source named its next binlog 'binlog.000001' (reannounce): binlog.000001 holds 2 FORMAT_DESCRIPTION events (a second preamble appen",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/mysql_property_test/ReannouncedBinlogGetsNoSecondPreambleMySQL.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/mysql_property_test/ReannouncedBinlogGetsNoSecondPreambleMySQL.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=ReannouncedBinlogGetsNoSecondPreambleMySQL",
      "duration": 0
     }
@@ -2098,7 +2106,7 @@
     {
      "test": "mysql_property_test::LowerBinlogSequenceKeepsStorageOpenMySQL",
      "message": "PROPERTY VIOLATED: after the source named its next binlog 'binlog.000002' (lower_sequence): the next fetch refuses the storage (binlog index contains a referenc",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/mysql_property_test/LowerBinlogSequenceKeepsStorageOpenMySQL.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/mysql_property_test/LowerBinlogSequenceKeepsStorageOpenMySQL.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=LowerBinlogSequenceKeepsStorageOpenMySQL",
      "duration": 0
     }
@@ -2123,7 +2131,7 @@
     {
      "test": "gtid_set_property_test::EncodeToShortBufferIsRefused",
      "message": "ASSERTION: /work/percona-binlog-server/src/util/byte_span_inserters.hpp:40: Assertion `std::size(remainder) >= bytes_to_insert' failed.",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/gtid_set_property_test/EncodeToShortBufferIsRefused.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/gtid_set_property_test/EncodeToShortBufferIsRefused.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/gtid_set_property_test --run_test=EncodeToShortBufferIsRefused",
      "duration": 0
     }
@@ -2147,8 +2155,8 @@
    "failures": [
     {
      "test": "event_property_test::GtidLogBodyFieldsSurviveEncoding",
-     "message": "PROPERTY VIOLATED: gtid_log body changed by encode + parse: constructed with immediate server version -, original server version 90100, commit group ticket 9549",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/event_property_test/GtidLogBodyFieldsSurviveEncoding.log",
+     "message": "PROPERTY VIOLATED: gtid_log body changed by encode + parse: constructed with immediate server version -, original server version 80043, commit group ticket 7401",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/event_property_test/GtidLogBodyFieldsSurviveEncoding.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/event_property_test --run_test=GtidLogBodyFieldsSurviveEncoding",
      "duration": 0
     }
@@ -2172,8 +2180,8 @@
    "failures": [
     {
      "test": "rewriter_property_test::MaterializedFormatDescriptionKeepsItsFooter",
-     "message": "PROPERTY VIOLATED: materialized FORMAT_DESCRIPTION event cannot be parsed: PROPERTY VIOLATED: materialized FORMAT_DESCRIPTION event     actual:   'c557a6040f5f0",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/rewriter_property_test/MaterializedFormatDescriptionKeepsItsFooter.log",
+     "message": "PROPERTY VIOLATED: materialized FORMAT_DESCRIPTION event lost its footer (123 -> 119 bytes)",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/rewriter_property_test/MaterializedFormatDescriptionKeepsItsFooter.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/rewriter_property_test --run_test=MaterializedFormatDescriptionKeepsItsFooter",
      "duration": 0
     }
@@ -2197,8 +2205,8 @@
    "failures": [
     {
      "test": "util_property_test::SemanticVersionSurvivesEncoding",
-     "message": "PROPERTY VIOLATED: server version \"73.16.100\" is accepted but encodes as 731700, which reads back as 73.17.0",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/util_property_test/SemanticVersionSurvivesEncoding.log",
+     "message": "PROPERTY VIOLATED: server version \"3.104.40\" is accepted but encodes as 40440, which reads back as 4.4.40",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/util_property_test/SemanticVersionSurvivesEncoding.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/util_property_test --run_test=SemanticVersionSurvivesEncoding",
      "duration": 0
     }
@@ -2223,7 +2231,7 @@
     {
      "test": "util_property_test::HexValueStreamRoundTrip",
      "message": "PROPERTY VIOLATED: hex value \"\" (0 bytes) cannot be read back from its stream form",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/util_property_test/HexValueStreamRoundTrip.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/util_property_test/HexValueStreamRoundTrip.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/util_property_test --run_test=HexValueStreamRoundTrip",
      "duration": 0
     }
@@ -2248,7 +2256,7 @@
     {
      "test": "util_property_test::FailedHexValueAssignmentKeepsValue",
      "message": "PROPERTY VIOLATED: value after the failed assignment of \"zz\"     actual:   '00'     expected: ''",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/util_property_test/FailedHexValueAssignmentKeepsValue.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/util_property_test/FailedHexValueAssignmentKeepsValue.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/util_property_test --run_test=FailedHexValueAssignmentKeepsValue",
      "duration": 0
     }
@@ -2273,7 +2281,7 @@
     {
      "test": "util_property_test::DefaultFlagSetIsEmpty",
      "message": "PROPERTY VIOLATED: default-initializing a flag_set leaves its bits uninitialized (the storage still holds the byte 1)",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/util_property_test/DefaultFlagSetIsEmpty.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/util_property_test/DefaultFlagSetIsEmpty.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/util_property_test --run_test=DefaultFlagSetIsEmpty",
      "duration": 0
     }
@@ -2298,7 +2306,7 @@
     {
      "test": "event_property_test::ReadableCrcIsZeroPaddedHex",
      "message": "PROPERTY VIOLATED: readable CRC of 0     actual:   '00000000'     expected: '0x00000000'",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/event_property_test/ReadableCrcIsZeroPaddedHex.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/event_property_test/ReadableCrcIsZeroPaddedHex.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/event_property_test --run_test=ReadableCrcIsZeroPaddedHex",
      "duration": 0
     }
@@ -2323,7 +2331,7 @@
     {
      "test": "composite_binlog_name_property_test::PrintingNameKeepsStreamFormat",
      "message": "PROPERTY VIOLATED: printing a binlog name changed the stream's fill character from ' ' to '0'",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/composite_binlog_name_property_test/PrintingNameKeepsStreamFormat.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/composite_binlog_name_property_test/PrintingNameKeepsStreamFormat.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/composite_binlog_name_property_test --run_test=PrintingNameKeepsStreamFormat",
      "duration": 0
     }
@@ -2348,7 +2356,7 @@
     {
      "test": "handshake_pattern_property_test::HandshakePatternsMatchOnlyAtStatementStart",
      "message": "PROPERTY VIOLATED: handshake pattern heartbeat_period matches a statement that starts with \"SELECT 1\": SELECT 1\\nSET @master_heartbeat_period = 1000000000",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/handshake_pattern_property_test/HandshakePatternsMatchOnlyAtStatementStart.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/handshake_pattern_property_test/HandshakePatternsMatchOnlyAtStatementStart.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/handshake_pattern_property_test --run_test=HandshakePatternsMatchOnlyAtStatementStart",
      "duration": 0
     }
@@ -2373,7 +2381,7 @@
     {
      "test": "mysql_property_test::QuietSourceTransactionIsCheckpointedMySQL",
      "message": "PROPERTY VIOLATED: list: the server's binlogs with their sizes     actual:   'binlog.000001(450) '     expected: 'binlog.000001(742) '",
-     "report": "Hegel report: Jenkins #53 artifact results/logs/mysql_property_test/QuietSourceTransactionIsCheckpointedMySQL.log",
+     "report": "Hegel report: Jenkins #54 artifact results/logs/mysql_property_test/QuietSourceTransactionIsCheckpointedMySQL.log",
      "command": "cd /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt && /work/percona-binlog-server/extra/qa/mysqld.sh start && eval \"$(/work/percona-binlog-server/extra/qa/mysqld.sh env)\" && /work/percona-binlog-server-build-asan_gcc14-ubsan-pbt/tests/property/mysql_property_test --run_test=QuietSourceTransactionIsCheckpointedMySQL",
      "duration": 0
     }
@@ -2435,34 +2443,29 @@
   },
   "mysql_property_test": {
    "passed": 66,
-   "failed": 33
+   "failed": 34
   }
  },
  "notes": [
   {
    "test": "Jenkins",
-   "verdict": "Clean run: no new issue, no regression (Jenkins ps80 #53, revision 91f13bb on upstream 2b818b5)",
-   "detail": "267 properties, 179 passed, 88 failed, all known. Upstream PBS-165 (cb2e46c, aaa11e9: every rewrite-mode run starts a new binlog, a controlled stop closes it with STOP) and PBS-132 (2b818b5: generated events carry the replicated data's timestamps). D5 adapted (a binlog closed before file_size must end with STOP) and passes; D79 / D80 added."
+   "verdict": "No new issue, no regression (Jenkins ps80 #54, revision 2da6a83 on upstream 2b818b5)",
+   "detail": "268 properties, 179 passed, 89 failed, all known. The run adds D81 for the rest of PBT-076 (pull reconnects within one run)."
   },
   {
-   "test": "mysql_property_test::RewriteRunNeverAppendsToEarlierBinlogMySQL",
-   "verdict": "D79 passes in its first run: Hrvoje's ticket 89 (PBS-165) guarded",
-   "detail": "20 cases of 2 - 6 runs (fetch / pull SIGTERM / pull SIGKILL, file_size 1K / 4K / 64K): no event after a ROTATE or STOP, earlier runs' binlogs unchanged, a new binlog per run, STOP after every controlled stop."
-  },
-  {
-   "test": "mysql_property_test::RewriteGeneratedEventsCarryReplicatedTimestampsMySQL",
-   "verdict": "D80 passes in its first run: Hrvoje's ticket 84 (PBS-151 / PBS-132) guarded",
-   "detail": "20 cases with SET timestamp 1 - 30 days in the past: FORMAT_DESCRIPTION (also its creation timestamp) / PREVIOUS_GTIDS carry the first replicated event's time, ROTATE / STOP the latest before them; list min / max_timestamp = the replicated range."
+   "test": "mysql_property_test::RewriteFileSizeIsHonouredAcrossPullReconnectsMySQL",
+   "verdict": "D81 confirms PBT-076 for pull reconnects: kept open",
+   "detail": "First case: file_size 1K, one pull, two 600-byte rows each followed by a 2.5 s quiet period (read_timeout reconnect): the second transaction starts at rw.000001:1040, a single 1945-byte binlog. collector_context continues the current binlog after a reconnect within one run without checking its size. Fetch runs are fixed by PBS-165 (D50 passes)."
   },
   {
    "test": "Possibly fixed",
-   "verdict": "PBT-076 (RewriteFileSizeIsHonouredAcrossFetchesMySQL) passes after PBS-165; PBT-035, PBT-069, PBT-050 as before: all kept open",
-   "detail": "PBT-076: fetch runs now start a new binlog each; pull reconnects within one run still continue the current binlog and are not generated. The other rows of PBT-035 / 069 / 050 still fail."
+   "verdict": "PBT-035, PBT-069, PBT-050, PBT-076: kept open",
+   "detail": "Each still fails through another property (CrashInBinlogWithoutTransactionsMySQL, SourceChangeIsNotFollowedSilentlyMySQL, HeartbeatsContinueAfterRotationMySQL, RewriteFileSizeIsHonouredAcrossPullReconnectsMySQL)."
   },
   {
    "test": "Changed messages",
    "verdict": "Same issues, other counterexamples",
-   "detail": "PBT-079 now 507,053 bytes (+23: the STOP PBS-165 writes at the end of the fetch); PBT-058 with checkpoint_size 1 (10.6 MB uploaded for 414 KB stored); PBT-042 as 'list during pull failed'; PBT-088 as an unparsable FORMAT_DESCRIPTION; PBT-037 inside an event; other values for PBT-040, 074, 075, 080, 081, 004, 031, 070, 011, 059, 087, 089."
+   "detail": "ListDuringPullIsConsistentMySQL matched PBT-053 (pull exited) instead of PBT-042; PBT-056 pull took 8.2 s to stop; PBT-060 a 20 MB event dump lost the connection; PBT-040 binlog magic; PBT-022 extra bytes in the gtid_log body; other values for PBT-058, 074, 075, 080, 004, 031, 037, 070, 011, 059, 087, 088, 089."
   }
  ],
  "comparison": {
