@@ -192,7 +192,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D2a | `GtidResumeStoresRotateEventMySQL`: GTID-mode resume after a rotation keeps the ROTATE | ✅ (PBT-033) |
 | D3 | `KilledPullResumesMySQL`: `pull` killed (SIGKILL) / stopped (SIGTERM) and restarted during the workload; never exits on its own, stops on SIGTERM with exit code 0, its storage matches the server, also after a `fetch` | ✅ |
 | D4 | `SearchByGtidSetMatchesServerMySQL`: the binlogs holding the queried GTIDs (from the server's GTID_LOG events) | ✅ |
-| D5 | `RewriteModeKeepsTransactionsMySQL`: rewritten binlogs are well-formed, reach file_size, hold every transaction in the server's order | ✅ |
+| D5 | `RewriteModeKeepsTransactionsMySQL`: rewritten binlogs are well-formed, reach file_size or end with the STOP of a fetch run (every run starts a new binlog since PBS-165), the last one ends with STOP, hold every transaction in the server's order | ✅ |
 | D5a | `RewriteModeWithoutChecksumVerificationMySQL`: the same with verify_checksum = false | ✅ (PBT-022 confirmed) |
 | D6 | `ListenerServesServerEventsMySQL`: a binlog dump (libmysqlclient MYSQL_RPL, COM_BINLOG_DUMP, CRC32 / NONE) from the `pull` listener at any event of any stored binlog receives exactly the events the MySQL server sends from there | ✅ |
 | D7 | `ReplicaOfListenerMatchesSourceMySQL`: a position-based MySQL replica (`mysqld.sh --replica`, gtid_mode=ON, so the storage is in GTID mode: the listener reports GTID_MODE from it) of the listener catches up with the source (gtid_executed, CHECKSUM TABLE) | ✅ (PBT-034 fixed upstream) |
@@ -267,6 +267,8 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D76 | `mysql_property_test::ListenerLoginFailureRevealsNoUserNameMySQL`: 2 - 6 failing logins to the listener (user 'replica', a near miss or another name; wrong or empty password; with / without TLS; with / without the server public key) against a fresh pull and again after a replica has logged in: the same client error both times, with a wrong password the same error whatever the user name, an empty password refused with ER_ACCESS_DENIED_ERROR (1045); the replica still logs in afterwards (Hrvoje's ticket 67, PBS-142, fixed upstream in ffdaf38 - a regression guard) | ✅ (passes in #50) |
 | D77 | `mysql_property_test::QuietSourceTransactionIsCheckpointedMySQL`: pull (any mode, file or S3, checkpoint_interval 1s, source read_timeout 10 / 30 s) follows a source that commits, stays quiet 0 - 3000 ms, commits 1 - 3 transactions and stays quiet: 4 s after the last commit, pull still running, the storage holds every source transaction (Hrvoje's ticket 94, PBS-167) | ✅ (PBT-096) |
 | D78 | `mysql_property_test::ListenerRefusesLegacyTlsVersionsMySQL`: pull with `replication_source.ssl`, started with the host's OpenSSL configuration or a legacy one (OPENSSL_CONF: MinProtocol TLSv1, SECLEVEL 0); 1 - 4 raw clients send the SSL request and offer exactly one of TLSv1 / TLSv1.1 / TLSv1.2 / TLSv1.3: only TLSv1.2 / TLSv1.3 are negotiated (the offered version), pull keeps running and a dump with ssl-mode required still receives the stored events encrypted (Hrvoje's ticket 77, PBS-153, fixed upstream in 25cadfc - a regression guard) | ✅ (passes in #52) |
+| D79 | `mysql_property_test::RewriteRunNeverAppendsToEarlierBinlogMySQL`: GTID (rewrite) storage, file_size 1K / 4K / 64K, 2 - 6 runs (fetch / pull stopped with SIGTERM / pull killed at a random point while transactions arrive): no stored binlog has an event after a ROTATE or STOP; binlogs of earlier runs are unchanged (the last one of a killed run may only lose its unconfirmed tail; a last binlog without events may be continued); a run that stored transactions starts a new binlog and a controlled one ends it with STOP; a final fetch leaves the server's transactions (Hrvoje's ticket 89, PBS-165, fixed upstream in cb2e46c / aaa11e9 - a regression guard) | First run pending |
+| D80 | `mysql_property_test::RewriteGeneratedEventsCarryReplicatedTimestampsMySQL`: rows written with SET timestamp 1 - 30 days in the past, 1 - 3 runs (fetch / pull stopped with SIGTERM), file_size 1K / 4K / 64K: every stored binlog's FORMAT_DESCRIPTION (also its creation timestamp) and PREVIOUS_GTIDS carry the first replicated event's timestamp, its closing ROTATE / STOP the latest timestamp before it; `list` min / max_timestamp = the replicated events' range (Hrvoje's ticket 84, PBS-151 / PBS-132, fixed upstream in 2b818b5 - a regression guard) | First run pending |
 | D9 | `PurgeOnServerMySQL`: `PURGE BINARY LOGS TO` before / after the storage got the binlogs; fetch succeeds exactly when the server still has what the storage needs (position: its newest binlog; GTID: gtid_purged covered; empty storage), else exits 1 leaving the storage unchanged | ✅ |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
@@ -1072,6 +1074,31 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
 - D78 `ListenerRefusesLegacyTlsVersionsMySQL` passes in its first run (15 cases, 21.7 s): TLSv1 / TLSv1.1 refused, TLSv1.2 / TLSv1.3 negotiated, with the host's or a legacy OpenSSL configuration for pull. Hrvoje's ticket 77 is partly fixed (PBS-153: protocol versions); cipher suites still follow the host policy and are not covered.
 - Possibly fixed, kept open (same as #51): PBT-035 (ServerRestartDuringPullMySQL passed; CrashInBinlogWithoutTransactionsMySQL fails), PBT-069 (FailoverPositionModeIsRefusedMySQL passed; SourceChangeIsNotFollowedSilentlyMySQL fails), PBT-050 (IdleDumpSendsHeartbeatsMySQL passed; HeartbeatsContinueAfterRotationMySQL fails).
 - Changed messages (same issues, other counterexamples): PBT-058 now with checkpoint_size 64K (3.7 MB uploaded for 733 KB stored); PBT-028 overflows at chrono.h:227 (86400 s * 1e9 ns); PBT-037 with a position beyond the end of the binlog; PBT-089 with "7.189.251"; other values for PBT-040, PBT-074, PBT-081, PBT-004, PBT-031, PBT-070, PBT-011, PBT-059.
+
+### Upstream PBS-165 and PBS-132 (2026-12-07, pbt-auto/2026-12-07)
+
+- Upstream percona/main 25cadfc..2b818b5:
+  - cb2e46c / aaa11e9 PBS-165 (Hrvoje's ticket 89, medium): in rewrite mode
+    every run starts a new binlog at its first transaction (a binlog with
+    events is never appended to after a restart; only a last binlog without
+    events is continued); `collector_context::finalize()` closes the binlog
+    of a controlled stop (fetch end, SIGINT / SIGTERM) with a STOP event.
+    Reconnections within one pull keep writing to the current binlog.
+  - 2b818b5 PBS-132 (Hrvoje's ticket 84 / PBS-151, medium): the generated
+    FORMAT_DESCRIPTION / PREVIOUS_GTIDS / ROTATE / STOP get timestamps of the
+    replicated data instead of the current time, so `list` max_timestamp
+    and search_by_timestamp reflect the data.
+- D5 `RewriteModeKeepsTransactionsMySQL` adapted: with 2 - 3 fetch rounds a
+  binlog may now be closed before file_size, but then by a STOP; non-last
+  binlogs end with ROTATE or STOP, the last one with STOP.
+- PBT-076 (D50, file_size not honoured across fetch runs) should be fixed
+  for fetch runs by PBS-165 (each run starts a new binlog); kept open until
+  a run confirms it. Pull reconnects within one run are not covered by D50.
+- Added D79 (H#89 guard) and D80 (H#84 guard). The case of a last binlog
+  deleted by hand (also named in PBS-165) is not generated.
+- The other rewrite-mode properties compare transactions (STOP closes a
+  transaction in the oracles) or list timestamps against the stored events,
+  so the extra binlogs and STOP events do not affect them.
 
 ## 6. Open questions
 

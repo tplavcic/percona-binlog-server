@@ -59,6 +59,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -2529,7 +2530,9 @@ BOOST_AUTO_TEST_CASE(SearchByGtidSetMatchesServerMySQL) {
 
 // In rewrite mode the stored binlogs (rw.000001, rw.000002, ...) are
 // well-formed (magic, FORMAT_DESCRIPTION, PREVIOUS_GTIDS, consistent
-// log_pos, valid CRC32), every binlog but the last reaches file_size, and
+// log_pos, valid CRC32), every binlog but the last reaches file_size or
+// ends with the STOP event of a fetch run (since PBS-165 every run starts
+// a new binlog), the last one ends with STOP, and
 // together they hold every transaction of the server in the server's
 // order; 'list' reports their GTIDs.
 namespace {
@@ -2591,10 +2594,27 @@ void check_rewrite_mode(hegel::TestCase &tc, bool verify_checksum,
                            walked.types[0] == format_description_event &&
                            walked.types[1] == previous_gtids_event,
                        name + " starts with FORMAT_DESCRIPTION, PREVIOUS_GTIDS");
-          if (i + 1U < stored.size()) {
-            pbt::require(data.size() >= file_size,
+          // upstream PBS-165 (cb2e46c, aaa11e9): every run starts a new
+          // binlog and a run that stops in a controlled way (every fetch
+          // here) closes its binlog with a STOP event, so a binlog may be
+          // closed before file_size - but then by a STOP (the end of a
+          // fetch run), never by a ROTATE
+          const auto last_type{walked.types.back()};
+          if (i + 1U < stored.size() && data.size() < file_size) {
+            pbt::require(last_type == stop_event,
                          name + " (" + std::to_string(data.size()) +
-                             " bytes) was closed before reaching file_size");
+                             " bytes) was closed before reaching file_size without a STOP "
+                             "event (last event type " + std::to_string(last_type) + ")");
+          }
+          if (i + 1U < stored.size()) {
+            pbt::require(last_type == rotate_event || last_type == stop_event,
+                         name + " is not the last binlog but ends with neither ROTATE nor "
+                         "STOP (last event type " + std::to_string(last_type) + ")");
+          } else if (walked.transactions != 0U) {
+            pbt::require(last_type == stop_event,
+                         "the last binlog " + name + " does not end with the STOP event of "
+                         "the last (completed) fetch run (last event type " +
+                             std::to_string(last_type) + ")");
           }
           pbt::require_equal(
               gtids::gtid_set{std::string_view{item.at("previous_gtids").as_string()}},
@@ -11177,4 +11197,333 @@ BOOST_AUTO_TEST_CASE(ListenerRefusesLegacyTlsVersionsMySQL) {
         require_same_events(tc, dump, expected, "dump");
       },
       {.test_cases = 15U, .slow = true});
+}
+
+// ---------------------------------------------------------------------------
+// D79: every rewrite-mode run starts a new binlog (Hrvoje's ticket 89,
+// upstream PBS-165)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// name -> content of every stored binlog, in list order
+std::vector<std::pair<std::string, std::string>> stored_binlogs_snapshot(
+    hegel::TestCase &tc, const pbs_storage &storage) {
+  std::vector<std::pair<std::string, std::string>> result;
+  const auto listing{list(tc, storage)};
+  for (const auto &item : listing.at("result").as_array()) {
+    const std::string name{item.at("name").as_string()};
+    result.emplace_back(name, storage.plaintext(name));
+  }
+  return result;
+}
+
+std::string snapshot_text(const std::vector<std::pair<std::string, std::string>> &snapshot) {
+  std::string result;
+  for (const auto &[name, content] : snapshot) {
+    result += name + "(" + std::to_string(content.size()) + ") ";
+  }
+  return result;
+}
+
+} // namespace
+
+// README "Resuming previous operation" (upstream PBS-165, cb2e46c /
+// aaa11e9): in rewrite mode every run starts a new binlog when it receives
+// its first transaction; a binlog with events in it is never appended to
+// after a restart (it may already end with a ROTATE: a run killed in the
+// middle of a rotation); a run that stops in a controlled way (fetch, pull
+// on SIGTERM) closes its binlog with a STOP event; only a last binlog
+// without events is continued. A GTID storage (file_size 1K / 4K / 64K) is
+// written by 2 - 6 runs, each a fetch, a pull stopped with SIGTERM or a
+// pull killed (SIGKILL) at a random point while the workload runs. After
+// every run: no stored binlog has an event after a ROTATE or STOP; the
+// binlogs of earlier runs are unchanged (the last one of a killed run may
+// only lose its unconfirmed tail); a run that stored transactions started
+// a new binlog, and a controlled one ended it with STOP. Finally a fetch
+// and the storage holds the server's transactions. Hrvoje's ticket 89: a
+// fetch after an interrupted rotation appended transactions behind the
+// closing ROTATE, which a position-based replica never reads.
+BOOST_AUTO_TEST_CASE(RewriteRunNeverAppendsToEarlierBinlogMySQL) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        server_session server;
+        start_case(tc, server);
+        auto options{draw_options(tc, true)};
+        options.rewrite_file_size =
+            tc.draw("file_size", gs::sampled_from<std::string>({"1K", "4K", "64K"}));
+        pbt::note(tc, "binlog_server: " + describe(options));
+        const auto storage{make_storage(options)};
+        const auto runs{tc.draw("runs", gs::integers<std::size_t>(
+                                            {.min_value = 2U, .max_value = 6U}))};
+        bool previous_killed{false};
+        for (std::size_t run_index{0U}; run_index < runs; ++run_index) {
+          const auto before{stored_binlogs_snapshot(tc, *storage)};
+          const auto gtids_before{server_executed(server.sql)};
+          const auto kind{tc.draw("run", gs::sampled_from<std::string>(
+                                             {"fetch", "pull_stop", "pull_kill"}))};
+          pbt::note(tc, "run " + std::to_string(run_index + 1U) + " (" + kind +
+                            "), stored before: " + snapshot_text(before));
+          auto workload{draw_workload(tc, server.info, 4U)};
+          workload.push_back(operation{.kind = op_kind::insert_rows, .count = 1});
+          if (kind == "fetch") {
+            apply_all(tc, server.sql, workload);
+            fetch(tc, *storage);
+          } else {
+            pull_process pull{tc, *storage};
+            apply_all(tc, server.sql, workload);
+            if (kind == "pull_stop") {
+              wait_until_pull_caught_up(tc, server.sql, pull);
+              pull.require_running();
+              pull.stop();
+            } else {
+              // more transactions while pull runs: the kill can land in a
+              // rotation (small file_size)
+              apply_all(tc, server.sql,
+                        {operation{.kind = op_kind::large_row,
+                                   .size = tc.draw("row_size", gs::sampled_from<std::size_t>(
+                                                                   {600U, 2000U, 5000U}))}});
+              const auto delay{tc.draw("delay_ms", gs::sampled_from<std::uint64_t>(
+                                                       {0U, 5U, 50U, 300U, 1500U}))};
+              wait_ms(delay);
+              pull.require_running();
+              pbt::note(tc, "kill -9 pull after " + std::to_string(delay) + " ms");
+              pull.kill();
+            }
+          }
+          const auto after{stored_binlogs_snapshot(tc, *storage)};
+          pbt::note(tc, "  stored after: " + snapshot_text(after));
+          // no event after a ROTATE / STOP
+          for (const auto &[name, content] : after) {
+            if (content.size() <= 4U) {
+              continue;
+            }
+            const auto walked{walk(content, "stored " + name)};
+            for (std::size_t i{0U}; i + 1U < walked.types.size(); ++i) {
+              const auto type{walked.types[i]};
+              pbt::require(type != rotate_event && type != stop_event,
+                           name + " has an event (type " +
+                               std::to_string(walked.types[i + 1U]) + " at offset " +
+                               std::to_string(walked.offsets[i + 1U]) + ") after its " +
+                               (type == rotate_event ? "ROTATE" : "STOP") + " event at offset " +
+                               std::to_string(walked.offsets[i]));
+            }
+          }
+          // the binlogs of earlier runs are not appended to
+          pbt::require(after.size() >= before.size(),
+                       "the run removed stored binlogs: before " + snapshot_text(before) +
+                           ", after " + snapshot_text(after));
+          for (std::size_t i{0U}; i < before.size(); ++i) {
+            const auto &[name, old_content]{before[i]};
+            pbt::require_equal(after[i].first, name, "stored binlog names keep their order");
+            const auto &new_content{after[i].second};
+            const bool last{i + 1U == before.size()};
+            if (last && old_content.size() <= 4U) {
+              continue;  // a last binlog without events is continued
+            }
+            if (last && previous_killed) {
+              // startup recovery may truncate it to its metadata size
+              pbt::require(new_content.size() <= old_content.size() &&
+                               old_content.compare(0U, new_content.size(), new_content) == 0,
+                           "the next run appended to " + name + " (the last binlog of the "
+                           "killed run before it): " + std::to_string(old_content.size()) +
+                           " -> " + std::to_string(new_content.size()) + " bytes");
+            } else {
+              pbt::require(new_content == old_content,
+                           "the next run changed " + name + " (a binlog of an earlier run): " +
+                               std::to_string(old_content.size()) + " -> " +
+                               std::to_string(new_content.size()) + " bytes, " +
+                               first_difference(old_content, new_content));
+            }
+          }
+          gtids::gtid_set stored_gtids;
+          {
+            const auto listing{list(tc, *storage)};
+            for (const auto &value : listing.at("result").as_array()) {
+              stored_gtids += gtids::gtid_set{
+                  std::string_view{value.at("added_gtids").as_string()}};
+            }
+          }
+          const bool stored_new{!(stored_gtids - gtids_before).is_empty()};
+          if (stored_new && !before.empty() && before.back().second.size() > 4U) {
+            pbt::require(after.size() > before.size(),
+                         "the run stored transactions but did not start a new binlog "
+                         "(README: every run in rewrite mode starts a new binlog file)");
+          }
+          if (stored_new && kind != "pull_kill") {
+            const auto &[name, content]{after.back()};
+            const auto walked{walk(content, "stored " + name)};
+            pbt::require(!walked.types.empty() && walked.types.back() == stop_event,
+                         "the " + kind + " run stopped in a controlled way but its last binlog " +
+                             name + " does not end with a STOP event (last event type " +
+                             (walked.types.empty() ? std::string{"none"}
+                                                   : std::to_string(walked.types.back())) +
+                             ")");
+          }
+          previous_killed = kind == "pull_kill";
+        }
+        pbt::note(tc, "final fetch");
+        fetch(tc, *storage);
+        require_storage_matches_server(tc, server.sql, server.info, *storage);
+      },
+      {.test_cases = 20U, .slow = true});
+}
+
+// ---------------------------------------------------------------------------
+// D80: rewrite mode stamps its own events with the replicated data's time
+// (Hrvoje's ticket 84, upstream PBS-132 / PBS-151)
+// ---------------------------------------------------------------------------
+
+// Upstream PBS-132 (2b818b5): in rewrite mode the events the utility
+// generates get timestamps derived from the replicated events - the
+// FORMAT_DESCRIPTION (also its binlog creation timestamp) and
+// PREVIOUS_GTIDS opening a binlog that of the first event of its first
+// transaction, the ROTATE closing it (size rotation) and the STOP written at
+// a controlled stop the latest timestamp of the events before them - so
+// 'list' min / max_timestamp (and search_by_timestamp, mysqlbinlog
+// --stop-datetime) reflect only the replicated data. The workload runs with
+// SET timestamp 1 - 30 days in the past (rows of 600 - 5000 bytes, file_size
+// 1K / 4K / 64K), fetched by 1 - 3 runs (fetch or a pull stopped with
+// SIGTERM); every stored binlog must satisfy the rule above and 'list' must
+// report exactly the replicated events' range. Hrvoje's ticket 84: the
+// generated events carried the fetch time, so `mysqlbinlog --stop-datetime`
+// could stop before any transaction and exit 0.
+BOOST_AUTO_TEST_CASE(RewriteGeneratedEventsCarryReplicatedTimestampsMySQL) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        server_session server;
+        start_case(tc, server);
+        auto options{draw_options(tc, true)};
+        options.rewrite_file_size =
+            tc.draw("file_size", gs::sampled_from<std::string>({"1K", "4K", "64K"}));
+        pbt::note(tc, "binlog_server: " + describe(options));
+        const auto storage{make_storage(options)};
+        const auto now{static_cast<std::uint64_t>(std::time(nullptr))};
+        const auto runs{tc.draw("runs", gs::integers<std::size_t>(
+                                            {.min_value = 1U, .max_value = 3U}))};
+        std::uint64_t past{now - 86400U * tc.draw("days_ago", gs::integers<std::uint64_t>(
+                                                                  {.min_value = 1U, .max_value = 30U}))};
+        for (std::size_t run_index{0U}; run_index < runs; ++run_index) {
+          const auto transactions{tc.draw("transactions", gs::integers<std::size_t>(
+                                                              {.min_value = 1U, .max_value = 6U}))};
+          for (std::size_t t{0U}; t < transactions; ++t) {
+            past += tc.draw("step_s", gs::integers<std::uint64_t>({.min_value = 0U, .max_value = 3600U}));
+            server.sql.exec("SET timestamp = " + std::to_string(past));
+            apply_all(tc, server.sql,
+                      {operation{.kind = op_kind::large_row,
+                                 .size = tc.draw("row_size", gs::sampled_from<std::size_t>(
+                                                                 {600U, 2000U, 5000U}))}});
+          }
+          server.sql.exec("SET timestamp = DEFAULT");
+          const auto kind{tc.draw("run", gs::sampled_from<std::string>({"fetch", "pull_stop"}))};
+          pbt::note(tc, "run " + std::to_string(run_index + 1U) + ": " + kind);
+          if (kind == "fetch") {
+            fetch(tc, *storage);
+          } else {
+            pull_process pull{tc, *storage};
+            wait_until_pull_caught_up(tc, server.sql, pull);
+            pull.require_running();
+            pull.stop();
+          }
+        }
+        const auto le32_at{[](const std::string &data, std::size_t offset) {
+          std::uint32_t value{0U};
+          for (std::size_t i{0U}; i < 4U; ++i) {
+            value |= static_cast<std::uint32_t>(static_cast<unsigned char>(data[offset + i]))
+                     << (8U * i);
+          }
+          return value;
+        }};
+        const auto iso_of{[](std::uint32_t value) {
+          const auto seconds{static_cast<std::time_t>(value)};
+          std::tm parts{};
+          ::gmtime_r(&seconds, &parts);
+          std::array<char, 32> text{};
+          const auto length{
+              std::strftime(text.data(), text.size(), "%Y-%m-%dT%H:%M:%S", &parts)};
+          return std::string{text.data(), length};
+        }};
+        const auto listing{list(tc, *storage)};
+        bool oracle_checked{false};
+        for (const auto &value : listing.at("result").as_array()) {
+          const auto &item{value.as_object()};
+          const std::string name{item.at("name").as_string()};
+          const auto data{storage->plaintext(name)};
+          if (data.size() <= 4U) {
+            continue;
+          }
+          const auto walked{walk(data, "stored " + name)};
+          std::optional<std::uint32_t> first_replicated;
+          std::uint32_t min_replicated{std::numeric_limits<std::uint32_t>::max()};
+          std::uint32_t max_replicated{0U};
+          std::string stamps;
+          for (std::size_t i{0U}; i < walked.types.size(); ++i) {
+            const auto type{walked.types[i]};
+            const auto stamp{le32_at(data, walked.offsets[i])};
+            stamps += std::to_string(type) + "@" + std::to_string(stamp) + " ";
+            const bool generated{type == format_description_event ||
+                                 type == previous_gtids_event || type == rotate_event ||
+                                 type == stop_event};
+            if (generated) {
+              continue;
+            }
+            if (!first_replicated) {
+              first_replicated = stamp;
+            }
+            min_replicated = std::min(min_replicated, stamp);
+            max_replicated = std::max(max_replicated, stamp);
+          }
+          if (!first_replicated) {
+            continue;  // no transaction (nothing to compare with)
+          }
+          pbt::note(tc, name + " events (type@timestamp): " + stamps);
+          // oracle: SET timestamp reached the binlog
+          pbt::require(max_replicated + 3600U < now,
+                       "oracle: the replicated events of " + name +
+                           " are not in the past (SET timestamp had no effect?)");
+          oracle_checked = true;
+          for (std::size_t i{0U}; i < walked.types.size(); ++i) {
+            const auto type{walked.types[i]};
+            const auto stamp{le32_at(data, walked.offsets[i])};
+            if (type == format_description_event || type == previous_gtids_event) {
+              pbt::require_equal(std::uint64_t{stamp}, std::uint64_t{*first_replicated},
+                                 std::string{type == format_description_event
+                                                 ? "FORMAT_DESCRIPTION"
+                                                 : "PREVIOUS_GTIDS"} +
+                                     " of " + name +
+                                     ": timestamp = the first replicated event's");
+              if (type == format_description_event) {
+                // post header: binlog_version (2), server_version (50),
+                // create_timestamp (4)
+                constexpr std::size_t create_offset{19U + 2U + 50U};
+                pbt::require_equal(
+                    std::uint64_t{le32_at(data, walked.offsets[i] + create_offset)},
+                    std::uint64_t{*first_replicated},
+                    "FORMAT_DESCRIPTION of " + name +
+                        ": binlog creation timestamp = the first replicated event's");
+              }
+            } else if (type == rotate_event || type == stop_event) {
+              std::uint32_t latest{0U};
+              for (std::size_t j{0U}; j < i; ++j) {
+                latest = std::max(latest, le32_at(data, walked.offsets[j]));
+              }
+              pbt::require_equal(std::uint64_t{stamp}, std::uint64_t{latest},
+                                 std::string{type == rotate_event ? "ROTATE" : "STOP"} +
+                                     " closing " + name +
+                                     ": timestamp = the latest of the events before it");
+            }
+          }
+          pbt::require_equal(std::string{item.at("min_timestamp").as_string()},
+                             iso_of(min_replicated),
+                             "list: min_timestamp of " + name +
+                                 " = the earliest replicated event's");
+          pbt::require_equal(std::string{item.at("max_timestamp").as_string()},
+                             iso_of(max_replicated),
+                             "list: max_timestamp of " + name +
+                                 " = the latest replicated event's (not the fetch time)");
+        }
+        pbt::require(oracle_checked, "oracle: no stored binlog holds a transaction");
+        require_storage_matches_server(tc, server.sql, server.info, *storage);
+      },
+      {.test_cases = 20U, .slow = true});
 }
