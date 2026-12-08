@@ -86,6 +86,8 @@
 #include <openssl/evp.h>
 
 #include "binsrv/indexed_event_block.hpp"
+#include "binsrv/keyring_record.hpp"
+#include "binsrv/keyring_record_collection.hpp"
 #include "binsrv/main_config.hpp"
 #include "binsrv/null_logger.hpp"
 #include "binsrv/replication_mode_type.hpp"
@@ -2509,4 +2511,177 @@ BOOST_AUTO_TEST_CASE(StrippedEncryptionRecordDoesNotTurnOffEncryption) {
                          " bytes in plaintext to an encrypted storage without an error");
       },
       {.test_cases = 100U});
+}
+
+// ===========================================================================
+// D82 / D83: keyring validation (upstream PBS-160, Hrvoje's ticket 52)
+// ===========================================================================
+namespace {
+
+struct drawn_record {
+  std::string id;
+  std::string cipher;
+  std::size_t size{};
+  std::size_t expected{};
+};
+
+std::string write_keyring(const temporary_directory &directory,
+                          const std::vector<drawn_record> &records,
+                          hegel::TestCase &tc) {
+  std::ostringstream keyring;
+  keyring << R"({"version": 1, "keys": [)";
+  for (std::size_t i{0U}; i < records.size(); ++i) {
+    const auto &record{records[i]};
+    const auto data{tc.draw("data_" + record.id,
+                            gs::binary({.min_size = record.size,
+                                        .max_size = record.size}))};
+    keyring << (i == 0U ? "" : ", ") << R"({"id": ")" << record.id
+            << R"(", "cipher": ")" << record.cipher << R"(", "data_hex": ")"
+            << hex(data) << R"("})";
+  }
+  keyring << "]}\n";
+  const auto path{directory.path() / "keyring.json"};
+  write_text(path, keyring.str());
+  return path.generic_string();
+}
+
+// the body of the first ```json block of the README section that starts with
+// the given heading (empty when there is none)
+std::string readme_json_block(const std::string &readme,
+                              const std::string &heading) {
+  const auto section{readme.find(heading)};
+  if (section == std::string::npos) {
+    return {};
+  }
+  static constexpr std::string_view open{"```json\n"};
+  const auto begin{readme.find(open, section)};
+  if (begin == std::string::npos) {
+    return {};
+  }
+  const auto end{readme.find("```", begin + open.size())};
+  if (end == std::string::npos) {
+    return {};
+  }
+  return readme.substr(begin + open.size(), end - begin - open.size());
+}
+
+} // namespace
+
+// D82: a keyring of 1 - 4 records (distinct ids; ECB / CBC / CTR / GCM
+// ciphers of AES / ARIA / CAMELLIA), each record's key either of the size its
+// cipher needs or of another size (1 - 64 bytes). README "Keyring file
+// format": the whole keyring is validated when it is loaded, so it loads iff
+// every record's key size matches its cipher; otherwise loading fails with
+// "key data length mismatch in keyring record '<id>': <N> bytes, <cipher>
+// needs <M>" naming the first invalid record (upstream PBS-160). A valid
+// keyring finds every record by its id with its cipher and key size.
+BOOST_AUTO_TEST_CASE(KeyringLoadsOnlyIfEveryKeySizeMatchesItsCipher) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        std::vector<std::string> ciphers{kek_ciphers()};
+        ciphers.insert(ciphers.end(), data_ciphers().begin(),
+                       data_ciphers().end());
+        const auto count{tc.draw(
+            "records", gs::integers<std::size_t>({.min_value = 1U, .max_value = 4U}))};
+        std::vector<drawn_record> records;
+        for (std::size_t i{0U}; i < count; ++i) {
+          drawn_record record;
+          record.id = "key" + std::to_string(i);
+          record.cipher = tc.draw("cipher_" + record.id, gs::sampled_from(ciphers));
+          record.expected = key_size(record.cipher);
+          record.size = record.expected;
+          if (tc.draw("wrong_size_" + record.id, gs::booleans())) {
+            record.size = tc.draw("size_" + record.id,
+                                  gs::integers<std::size_t>({.min_value = 1U, .max_value = 64U}));
+          }
+          records.push_back(record);
+        }
+        const temporary_directory directory;
+        const auto path{write_keyring(directory, records, tc)};
+        std::string description;
+        for (const auto &record : records) {
+          description += " " + record.id + "(" + record.cipher + ", " +
+                         std::to_string(record.size) + "/" +
+                         std::to_string(record.expected) + " bytes)";
+        }
+        pbt::note(tc, "keyring:" + description);
+
+        const auto invalid{std::ranges::find_if(
+            records, [](const drawn_record &record) { return record.size != record.expected; })};
+        std::optional<binsrv::keyring_record_collection> keyring;
+        std::string error;
+        try {
+          keyring.emplace(path);
+        } catch (const std::exception &exception) {
+          error = exception.what();
+        }
+        if (invalid == records.end()) {
+          pbt::require(error.empty(), "a keyring whose every key size matches its cipher was "
+                                      "refused: " + error);
+          for (const auto &record : records) {
+            pbt::require(keyring->contains_key(record.id),
+                         "the loaded keyring has no record '" + record.id + "'");
+            const auto &key{keyring->get_key(record.id)};
+            pbt::require_equal(key.get<"cipher">(), record.cipher,
+                               "cipher of keyring record '" + record.id + "'");
+            pbt::require_equal(key.get<"data_hex">().get_size(), record.size,
+                               "key size of keyring record '" + record.id + "'");
+          }
+          return;
+        }
+        pbt::require(!error.empty(), "a keyring whose record '" + invalid->id + "' holds " +
+                                         std::to_string(invalid->size) + " bytes for " +
+                                         invalid->cipher + " (needs " +
+                                         std::to_string(invalid->expected) + ") was loaded");
+        const auto expected{"key data length mismatch in keyring record '" + invalid->id +
+                            "': " + std::to_string(invalid->size) + " bytes, " +
+                            invalid->cipher + " needs " + std::to_string(invalid->expected)};
+        pbt::require(error.find(expected) != std::string::npos,
+                     "the keyring was refused with \"" + error + "\", expected \"" + expected +
+                         "\" (the first invalid record, with both sizes)");
+      },
+      {.test_cases = 200U});
+}
+
+// D83: the sample keyring in the repository root (keyring_data.json) and the
+// one in README "Keyring file format" load as they are, and every record's
+// key size matches its cipher (upstream PBS-160, Hrvoje's ticket 52: record
+// 'beta' held 31 bytes for AES-256-GCM, so every configuration pointing to
+// the sample failed).
+BOOST_AUTO_TEST_CASE(RepositorySampleKeyringsLoad) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        const fs::path source{PBS_SOURCE_DIR};
+        const auto which{tc.draw("sample", gs::sampled_from<std::string>(
+                                               {"keyring_data.json", "README.md"}))};
+        const temporary_directory directory;
+        fs::path path{source / "keyring_data.json"};
+        if (which == "README.md") {
+          const auto block{readme_json_block(read_text(source / "README.md"),
+                                             "##### Keyring file format")};
+          pbt::require(!block.empty(),
+                       "README.md has no ```json block under \"Keyring file format\"");
+          path = directory.path() / "readme_keyring.json";
+          write_text(path, block);
+        }
+        pbt::note(tc, "sample: " + which);
+        std::optional<binsrv::keyring_record_collection> keyring;
+        std::string error;
+        try {
+          keyring.emplace(path.generic_string());
+        } catch (const std::exception &exception) {
+          error = exception.what();
+        }
+        pbt::require(error.empty(), "the sample keyring from " + which +
+                                        " does not load: " + error);
+        const auto &keys{keyring->root().get<"keys">()};
+        pbt::require(!keys.empty(), "the sample keyring from " + which + " has no keys");
+        for (const auto &key : keys) {
+          const auto &cipher{key.get<"cipher">()};
+          pbt::require_equal(key.get<"data_hex">().get_size(), key_size(cipher),
+                             "key size of sample record '" + key.get<"id">() + "' (" +
+                                 cipher + ") in " + which);
+        }
+      },
+      {.test_cases = 4U});
 }

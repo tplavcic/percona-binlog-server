@@ -92,6 +92,7 @@ for f in "${files[@]}"; do
   if g++-14 -std=c++23 -fsyntax-only "${warnings[@]}" \
       -DPBS_BINLOG_SERVER_PATH='"/nonexistent/binlog_server"' \
       -DPBS_FSYNC_TRACE_PATH='"/nonexistent/libpbt_fsync_trace.so"' \
+      -DPBS_SOURCE_DIR='"/nonexistent/source"' \
       -I src -I tests/property \
       -isystem "${hegel_dir}/include" -isystem "${reflect_dir}/include" \
       -isystem "${reflect_dir}/include/rfl/thirdparty" -isystem /usr/include/mysql \

@@ -11616,3 +11616,121 @@ BOOST_AUTO_TEST_CASE(RewriteFileSizeIsHonouredAcrossPullReconnectsMySQL) {
       },
       {.test_cases = 15U, .slow = true});
 }
+
+// ---------------------------------------------------------------------------
+// D84: unknown system variables (Hrvoje's ticket 103, PBS-185)
+// ---------------------------------------------------------------------------
+namespace {
+
+struct listener_query_outcome {
+  std::string login_error;
+  // per statement: MySQL error number (0 = answered) and message
+  std::vector<std::pair<unsigned, std::string>> replies;
+};
+
+// logs in to the listener as its replication user and sends the statements
+// one after another on the same session
+listener_query_outcome send_statements_to_listener(const std::vector<std::string> &statements) {
+  listener_query_outcome outcome;
+  MYSQL *handle{::mysql_init(nullptr)};
+  if (handle == nullptr) {
+    throw std::runtime_error{"mysql_init failed"};
+  }
+  const unsigned timeout{10U};
+  ::mysql_options(handle, MYSQL_OPT_CONNECT_TIMEOUT, &timeout);
+  ::mysql_options(handle, MYSQL_OPT_READ_TIMEOUT, &timeout);
+  const bool get_public_key{true};
+  ::mysql_options(handle, MYSQL_OPT_GET_SERVER_PUBLIC_KEY, &get_public_key);
+  ::mysql_options(handle, MYSQL_DEFAULT_AUTH, "caching_sha2_password");
+  if (::mysql_real_connect(handle, "127.0.0.1", "replica", "replica-password", nullptr,
+                           listener_port(), nullptr, 0) == nullptr) {
+    outcome.login_error = ::mysql_error(handle);
+  } else {
+    for (const auto &statement : statements) {
+      if (::mysql_real_query(handle, statement.data(), statement.size()) != 0) {
+        outcome.replies.emplace_back(::mysql_errno(handle), ::mysql_error(handle));
+      } else {
+        if (MYSQL_RES *result{::mysql_store_result(handle)}; result != nullptr) {
+          ::mysql_free_result(result);
+        }
+        outcome.replies.emplace_back(0U, "answered");
+      }
+    }
+  }
+  ::mysql_close(handle);
+  return outcome;
+}
+
+} // namespace
+
+// A logged-in client of the listener asks for 1 - 3 system variables PBS does
+// not know - the ones a semi-synchronous replica asks for when it connects
+// (rpl_semi_sync_source_enabled / rpl_semi_sync_master_enabled) or a random
+// name - as SELECT @@global.<name> / @@GLOBAL.<name> / @@<name>, followed
+// by SELECT @@GLOBAL.SERVER_ID on the same session. Like a MySQL server, the
+// listener answers each unknown variable with error 1193
+// (ER_UNKNOWN_SYSTEM_VARIABLE), which a semi-sync replica takes as "the
+// source has no semi-sync" and continues asynchronously; a syntax error
+// (1064) makes it stop with an error. The session stays usable (SERVER_ID is
+// answered) and pull keeps running. Hrvoje's ticket 103 (PBS-185).
+BOOST_AUTO_TEST_CASE(ListenerAnswersUnknownSystemVariablesLikeMySQL) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        server_session server;
+        start_case(tc, server);
+        const auto options{draw_options(tc)};
+        const auto storage{make_storage(options)};
+        apply_all(tc, server.sql, {operation{.kind = op_kind::insert_rows, .count = 1}});
+        fetch(tc, *storage);
+        pull_process pull{tc, *storage};
+        pull.wait_until_listening();
+
+        const auto count{tc.draw("statements",
+                                 gs::integers<std::size_t>({.min_value = 1U, .max_value = 3U}))};
+        std::vector<std::string> statements;
+        for (std::size_t i{0U}; i < count; ++i) {
+          const auto index{std::to_string(i)};
+          auto name{tc.draw("variable_" + index,
+                            gs::sampled_from<std::string>({"rpl_semi_sync_source_enabled",
+                                                           "rpl_semi_sync_master_enabled",
+                                                           "random"}))};
+          if (name == "random") {
+            name = "pbt_unknown_" +
+                   tc.draw("random_name_" + index,
+                           gs::text({.min_size = 1U, .max_size = 12U, .alphabet = "abcdefghijklmnopqrstuvwxyz_"}));
+          }
+          const auto prefix{tc.draw("prefix_" + index, gs::sampled_from<std::string>(
+                                                           {"@@global.", "@@GLOBAL.", "@@"}))};
+          statements.push_back("SELECT " + prefix + name);
+        }
+        statements.emplace_back("SELECT @@GLOBAL.SERVER_ID");
+        const auto outcome{send_statements_to_listener(statements)};
+        std::string replies;
+        for (std::size_t i{0U}; i < outcome.replies.size(); ++i) {
+          replies += "\n  " + statements[i] + " -> " +
+                     std::to_string(outcome.replies[i].first) + " " + outcome.replies[i].second;
+        }
+        pbt::note(tc, "binlog_server: " + describe(options) + "; replies:" + replies);
+        wait_ms(300U);
+        pull.require_running();
+        pull.stop();
+        pbt::require(outcome.login_error.empty(),
+                     "login to the listener failed: " + outcome.login_error);
+        pbt::require_equal(outcome.replies.size(), statements.size(),
+                           "replies of the listener");
+        constexpr unsigned er_unknown_system_variable{1193U};
+        for (std::size_t i{0U}; i + 1U < statements.size(); ++i) {
+          pbt::require(outcome.replies[i].first == er_unknown_system_variable,
+                       "\"" + statements[i] + "\" got " +
+                           std::to_string(outcome.replies[i].first) + " (" +
+                           outcome.replies[i].second +
+                           "); a MySQL server answers an unknown system variable with 1193 "
+                           "(ER_UNKNOWN_SYSTEM_VARIABLE), which a semi-sync replica needs "
+                           "to fall back to asynchronous replication");
+        }
+        pbt::require(outcome.replies.back().first == 0U,
+                     "SELECT @@GLOBAL.SERVER_ID after the unknown variables was not answered: " +
+                         outcome.replies.back().second);
+      },
+      {.test_cases = 10U, .slow = true});
+}

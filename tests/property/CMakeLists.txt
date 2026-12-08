@@ -173,6 +173,10 @@ if(TARGET pbs_test_binsrv)
     SOURCES storage_property_test.cpp
     LIBRARIES pbs_test_binsrv
   )
+  # D83: the sample keyrings (keyring_data.json, README.md) in the source tree
+  target_compile_definitions(storage_property_test PRIVATE
+    PBS_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+  )
   pbs_add_property_test(units_property_test
     SOURCES units_property_test.cpp
     LIBRARIES pbs_test_binsrv

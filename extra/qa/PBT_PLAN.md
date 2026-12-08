@@ -270,6 +270,9 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D79 | `mysql_property_test::RewriteRunNeverAppendsToEarlierBinlogMySQL`: GTID (rewrite) storage, file_size 1K / 4K / 64K, 2 - 6 runs (fetch / pull stopped with SIGTERM / pull killed at a random point while transactions arrive): no stored binlog has an event after a ROTATE or STOP; binlogs of earlier runs are unchanged (the last one of a killed run may only lose its unconfirmed tail; a last binlog without events may be continued); a run that stored transactions starts a new binlog and a controlled one ends it with STOP; a final fetch leaves the server's transactions (Hrvoje's ticket 89, PBS-165, fixed upstream in cb2e46c / aaa11e9 - a regression guard) | ✅ (passes in #53) |
 | D80 | `mysql_property_test::RewriteGeneratedEventsCarryReplicatedTimestampsMySQL`: rows written with SET timestamp 1 - 30 days in the past, 1 - 3 runs (fetch / pull stopped with SIGTERM), file_size 1K / 4K / 64K: every stored binlog's FORMAT_DESCRIPTION (also its creation timestamp) and PREVIOUS_GTIDS carry the first replicated event's timestamp, its closing ROTATE / STOP the latest timestamp before it; `list` min / max_timestamp = the replicated events' range (Hrvoje's ticket 84, PBS-151 / PBS-132, fixed upstream in 2b818b5 - a regression guard) | ✅ (passes in #53) |
 | D81 | `mysql_property_test::RewriteFileSizeIsHonouredAcrossPullReconnectsMySQL`: one pull, rewrite file_size 1K / 4K; 2 - 8 batches of 1 - 2 rows of 600 - 5000 bytes, each followed by a reconnect (2.5 s quiet: read_timeout 1 s, or the server killing the dump thread): no transaction but a binlog's first starts at or beyond file_size; the storage holds the server's transactions (rest of PBT-076, after D50 passed in #53) | ✅ (confirms PBT-076 in #54) |
+| D82 | `storage_property_test::KeyringLoadsOnlyIfEveryKeySizeMatchesItsCipher`: a keyring file of 1 - 4 records (ECB / CBC / CTR / GCM ciphers of AES / ARIA / CAMELLIA), each key of the size its cipher needs or of another size (1 - 64 bytes): `keyring_record_collection` loads iff every key size matches; otherwise it fails with "key data length mismatch in keyring record '<id>': <N> bytes, <cipher> needs <M>" for the first invalid record (upstream PBS-160, 488d41c; README: the whole keyring is validated) | ⏳ first run pending |
+| D83 | `storage_property_test::RepositorySampleKeyringsLoad`: the sample `keyring_data.json` in the repository root and the keyring example in README "Keyring file format" load, and every record's key size matches its cipher (Hrvoje's ticket 52, fixed by PBS-160 - a regression guard) | ⏳ first run pending |
+| D84 | `mysql_property_test::ListenerAnswersUnknownSystemVariablesLikeMySQL`: a logged-in listener client sends 1 - 3 `SELECT @@global. / @@GLOBAL. / @@<name>` for `rpl_semi_sync_source_enabled`, `rpl_semi_sync_master_enabled` or a random unknown name, then `SELECT @@GLOBAL.SERVER_ID` on the same session: each unknown variable gets 1193 (ER_UNKNOWN_SYSTEM_VARIABLE), SERVER_ID is answered, pull keeps running (Hrvoje's ticket 103, PBS-185; expected to fail: PBT-097) | ⏳ first run pending |
 | D9 | `PurgeOnServerMySQL`: `PURGE BINARY LOGS TO` before / after the storage got the binlogs; fetch succeeds exactly when the server still has what the storage needs (position: its newest binlog; GTID: gtid_purged covered; empty storage), else exits 1 leaving the storage unchanged | ✅ |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
@@ -1117,6 +1120,25 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
 - D81 `RewriteFileSizeIsHonouredAcrossPullReconnectsMySQL` (added for the owner's decision on PBT-076) fails in its first case: file_size 1K, one pull, two 600-byte rows each followed by a 2.5 s quiet period - the second transaction starts at rw.000001:1040 (one 1945-byte binlog). collector_context continues the current binlog after a reconnect within one run without a size check, so PBT-076 stays open, narrowed to pull reconnects. D50 (fetch runs) passes again (15 cases).
 - Possibly fixed, kept open: PBT-035, PBT-069, PBT-050 (as before), PBT-076 (D50 passes, D81 fails).
 - Changed messages (same issues, other counterexamples): ListDuringPullIsConsistentMySQL now matches PBT-053 (pull exited) instead of PBT-042; PBT-056 pull took 8.2 s to stop (read_timeout 10 s); PBT-060 a 20 MB event dump lost the connection; PBT-040 "stored rw.000001: binlog magic"; PBT-022 "extra bytes in the gtid_log event body"; other values for PBT-058, 074, 075, 080, 004, 031, 037, 070, 011, 059, 087, 088, 089.
+
+### Upstream PBS-160 and Hrvoje's ticket 103 (2026-12-08, pbt-auto/2026-12-08)
+
+- Upstream percona/main 2b818b5..488d41c: 488d41c PBS-160 (Hrvoje's ticket
+  52, low): the sample `keyring_data.json` and the README keyring example
+  had a 31-byte key for AES-256-GCM in record 'beta' (the whole keyring was
+  rejected); fixed to 32 bytes. `keyring_record::validate()` now names both
+  sizes ("key data length mismatch in keyring record 'beta': 31 bytes,
+  AES-256-GCM needs 32"); the README documents that the whole keyring is
+  validated when it is loaded. No existing property is affected (our
+  keyrings are generated with the right sizes and no property matched the
+  old message).
+- Added D82 (keyring validation with wrong key sizes and the new message)
+  and D83 (the repository's sample keyrings load; H#52 guard).
+  storage_property_test gets `PBS_SOURCE_DIR` from CMake (preflight passes a
+  dummy value).
+- Added D84 for Hrvoje's ticket 103 (PBS-185, open upstream): unknown
+  system variables must get 1193, not 1064. Expected to fail: PBT-097
+  (medium), first run pending.
 
 ## 6. Open questions
 
