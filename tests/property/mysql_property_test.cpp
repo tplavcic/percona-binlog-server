@@ -63,6 +63,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -11855,4 +11856,156 @@ BOOST_AUTO_TEST_CASE(ListenerReadsPastBinlogLeftEmptyByCrashMySQL) {
                            "transactions sent by the listener vs on the server");
       },
       {.test_cases = 10U, .slow = true});
+}
+
+// ---------------------------------------------------------------------------
+// D86: a GTID-mode start checks the last binlog's encryption record and key
+// (Hrvoje's ticket 109, a regression from PBS-165)
+// ---------------------------------------------------------------------------
+
+// GTID (rewrite) mode, encrypted file storage. Before PBS-165 every start
+// reopened the last binlog to append to it, so it validated that binlog's
+// encryption record (cipher, IV / key / tag lengths) and unwrapped its file
+// key with the configured KEK: a damaged record or a wrong keyring was
+// refused at start. Since PBS-165 a rewrite-mode start opens a new binlog
+// and never reads the last one's record. One fetch stores 1 - 4
+// transactions; then one damage is applied: in the last binlog's
+// <binlog>.json the data cipher made a CBC or an unknown cipher, the data
+// IV or the wrapped file key shortened, or (GCM KEK) the GCM tag changed;
+// or (GCM KEK) the keyring's KEK replaced by other bytes under the same id
+// and cipher, which an authenticated unwrap detects. After 1 - 3 more
+// transactions, fetch must refuse to start (exit code != 0, no crash) and
+// write nothing: the storage directory holds the same files afterwards.
+// Wrong key bytes of a CTR / CBC / ECB KEK cannot be detected without a
+// key check value: that is PBT-075, not drawn here.
+BOOST_AUTO_TEST_CASE(GtidStartValidatesLastBinlogEncryptionMySQL) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        server_session server;
+        start_case(tc, server);
+        auto options{draw_options(tc, true)};
+        if (!options.encryption) {
+          // the same choices as draw_options, always encrypted
+          const auto kek_cipher{tc.draw(
+              "forced_kek_cipher", gs::sampled_from<std::string>(
+                                       {"AES-128-ECB", "AES-256-CBC", "AES-256-GCM",
+                                        "AES-192-CTR", "CAMELLIA-128-CBC"}))};
+          const auto key_bytes{kek_cipher.find("-128-") != std::string::npos ? 16U
+                               : kek_cipher.find("-192-") != std::string::npos ? 24U
+                                                                               : 32U};
+          std::string kek_hex;
+          static constexpr std::string_view digits{"0123456789abcdef"};
+          for (std::size_t i{0U}; i < key_bytes * 2U; ++i) {
+            kek_hex += digits[(i * 7U + key_bytes) % 16U];
+          }
+          options.encryption = pbs_options::encryption_options{
+              kek_cipher, kek_hex,
+              tc.draw("forced_data_cipher",
+                      gs::sampled_from<std::string>({"AES-128-CTR", "AES-256-CTR",
+                                                     "ARIA-128-CTR", "CAMELLIA-256-CTR"}))};
+        }
+        pbt::note(tc, "binlog_server: " + describe(options));
+        const auto storage{make_storage(options)};
+        const auto before{tc.draw("transactions_before",
+                                  gs::integers<std::size_t>({.min_value = 1U, .max_value = 4U}))};
+        apply_all(tc, server.sql,
+                  std::vector<operation>(before,
+                                         operation{.kind = op_kind::insert_rows, .count = 1}));
+        fetch(tc, *storage);
+        const auto names{listed_names(tc, *storage)};
+        pbt::require(!names.empty(), "oracle: the storage has a binlog");
+        const auto last{names.back()};
+
+        const bool gcm{options.encryption->kek_cipher.ends_with("GCM")};
+        std::vector<std::string> damages{"data_cipher_cbc", "data_cipher_unknown",
+                                         "data_iv_short", "file_key_short"};
+        if (gcm) {
+          damages.emplace_back("gcm_tag_changed");
+          damages.emplace_back("wrong_kek_bytes");
+        }
+        const auto damage{tc.draw("damage", gs::sampled_from(damages))};
+        const auto metadata_path{storage->vault() / (last + ".json")};
+        auto metadata{json::parse(read_file(metadata_path)).as_object()};
+        pbt::require(metadata.contains("encryption") && metadata.at("encryption").is_object(),
+                     "oracle: " + last + ".json has an encryption record");
+        auto &encryption{metadata.at("encryption").as_object()};
+        auto &key_envelope{encryption.at("file_key_envelope").as_object()};
+        auto &data_envelope{encryption.at("file_data_envelope").as_object()};
+        const auto shortened{[](const json::value &value) {
+          std::string text{value.as_string()};
+          return text.substr(0U, text.size() - 2U);
+        }};
+        if (damage == "data_cipher_cbc") {
+          std::string cipher{data_envelope.at("cipher").as_string()};
+          cipher.replace(cipher.size() - 3U, 3U, "CBC");
+          data_envelope["cipher"] = cipher;
+        } else if (damage == "data_cipher_unknown") {
+          data_envelope["cipher"] = "AES-256-XTS-PBT";
+        } else if (damage == "data_iv_short") {
+          data_envelope["iv_hex"] = shortened(data_envelope.at("iv_hex"));
+        } else if (damage == "file_key_short") {
+          key_envelope["data_hex"] = shortened(key_envelope.at("data_hex"));
+        } else if (damage == "gcm_tag_changed") {
+          pbt::require(key_envelope.contains("tag_hex"),
+                       "oracle: a GCM-wrapped file key has a tag in " + last + ".json");
+          std::string tag{key_envelope.at("tag_hex").as_string()};
+          tag[0] = tag[0] == '0' ? '1' : '0';
+          key_envelope["tag_hex"] = tag;
+        }
+        if (damage == "wrong_kek_bytes") {
+          std::string other{options.encryption->kek_hex};
+          for (auto &digit : other) {
+            digit = digit == 'f' ? '0' : 'f';
+          }
+          std::ofstream{storage->directory.path() / "keyring.json", std::ios::trunc}
+              << json::serialize(json::object{
+                     {"version", 1},
+                     {"keys", json::array{json::object{
+                                  {"id", "pbt-kek"},
+                                  {"cipher", options.encryption->kek_cipher},
+                                  {"data_hex", other}}}}});
+          pbt::note(tc, "the keyring's pbt-kek replaced by other bytes (same id and cipher)");
+        } else {
+          std::ofstream{metadata_path, std::ios::trunc} << json::serialize(metadata);
+          pbt::note(tc, "damage in " + last + ".json: " + damage);
+        }
+
+        const auto stored_files{[&]() {
+          std::set<std::string> result;
+          for (const auto &entry : fs::directory_iterator{storage->vault()}) {
+            result.insert(entry.path().filename().string());
+          }
+          return result;
+        }};
+        const auto stored_before{stored_files()};
+        const auto after{tc.draw("transactions_after",
+                                 gs::integers<std::size_t>({.min_value = 1U, .max_value = 3U}))};
+        pbt::note(tc, std::to_string(before) + " transactions fetched into " + last + ", " +
+                          std::to_string(after) + " more on the source");
+        apply_all(tc, server.sql,
+                  std::vector<operation>(after,
+                                         operation{.kind = op_kind::insert_rows, .count = 1}));
+        const auto result{fetch_with(storage->config_path)};
+        pbt::note(tc, "fetch: " + result.describe());
+        pbt::require(!result.signaled, "fetch crashed (" + result.describe() + ")");
+        const auto stored_after{stored_files()};
+        std::string added;
+        for (const auto &name : stored_after) {
+          if (!stored_before.contains(name)) {
+            added += name + " ";
+          }
+        }
+        if (result.exit_code == 0 || !added.empty()) {
+          pbt::note(tc, "binlog_server log:" + log_tail(*storage, 15U));
+        }
+        pbt::require(result.exit_code != 0,
+                     "fetch exited 0 although " +
+                         (damage == "wrong_kek_bytes" ? std::string{"the keyring's KEK is wrong"}
+                                                      : "the encryption record of " + last +
+                                                            " is damaged (" + damage + ")") +
+                         " (a GTID-mode start must validate the last binlog's record and "
+                         "unwrap its key)");
+        pbt::require(added.empty(), "the refused fetch wrote new files: " + added);
+      },
+      {.test_cases = 20U, .slow = true});
 }

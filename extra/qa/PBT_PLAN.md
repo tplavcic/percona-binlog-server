@@ -274,6 +274,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D83 | `storage_property_test::RepositorySampleKeyringsLoad`: the sample `keyring_data.json` in the repository root and the keyring example in README "Keyring file format" load, and every record's key size matches its cipher (Hrvoje's ticket 52, fixed by PBS-160 - a regression guard) | ✅ (passes in #55) |
 | D84 | `mysql_property_test::ListenerAnswersUnknownSystemVariablesLikeMySQL`: a logged-in listener client sends 1 - 3 `SELECT @@global. / @@GLOBAL. / @@<name>` for `rpl_semi_sync_source_enabled`, `rpl_semi_sync_master_enabled` or a random unknown name, then `SELECT @@GLOBAL.SERVER_ID` on the same session: each unknown variable gets 1193 (ER_UNKNOWN_SYSTEM_VARIABLE), SERVER_ID is answered, pull keeps running (Hrvoje's ticket 103, PBS-185) | ✅ (confirms PBT-097 in #55) |
 | D85 | `mysql_property_test::ListenerReadsPastBinlogLeftEmptyByCrashMySQL`: position mode, pull running; FLUSH BINARY LOGS, the source killed 0.2 / 1 / 3 s later (no transaction in the new binlog N) and restarted, 1 - 3 rows after the restart (a debug pull that aborts on PBT-035 is started once more): a non-blocking dump from the listener, from the server's first binlog at position 4, ends without an error, reaches the server's newest binlog and sends every transaction the server has (Hrvoje's ticket 107, the reader side of PBT-035 / PBS-72) | ✅ (confirms PBT-098 in #56) |
+| D86 | `mysql_property_test::GtidStartValidatesLastBinlogEncryptionMySQL`: GTID (rewrite) mode, encrypted file storage; one fetch of 1 - 4 transactions, then one damage: in the last binlog's `<binlog>.json` the data cipher made CBC or an unknown name, the data IV or the wrapped file key shortened, or (GCM KEK) the GCM tag changed; or (GCM KEK) the keyring's KEK replaced by other bytes under the same id; 1 - 3 more transactions: fetch refuses (exit code != 0, no crash) and writes no new file (Hrvoje's ticket 109, regression from PBS-165) | ⏳ (expected to fail: PBT-099) |
 | D9 | `PurgeOnServerMySQL`: `PURGE BINARY LOGS TO` before / after the storage got the binlogs; fetch succeeds exactly when the server still has what the storage needs (position: its newest binlog; GTID: gtid_purged covered; empty storage), else exits 1 leaving the storage unchanged | ✅ |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
@@ -1164,6 +1165,19 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
   NONE binlog; README documents CRC32 as a rewrite-mode requirement) and
   109 (PBS-165 regression: a GTID-mode start no longer validates the last
   binlog's encryption record) noted as candidates.
+
+### Hrvoje's ticket 109 automated (2026-12-09, pbt-auto/2026-12-09-d86)
+
+- Added D86 for Hrvoje's ticket 109 (medium, no Jira key yet), a regression
+  from upstream PBS-165: a GTID-mode start no longer validates the last
+  binlog's encryption record nor unwraps its file key, so damaged records
+  and (GCM KEK) a wrong keyring are accepted and fetch writes new binlogs.
+  Expected to fail: PBT-099 (medium), first run pending. Wrong bytes of a
+  CTR / CBC / ECB KEK are not drawn (undetectable without a key check
+  value: PBT-075).
+- Open owner decisions, left open on request: file Hrvoje's ticket 107
+  (PBT-098) in Jira; ticket 108 (binlog_checksum NONE in GTID mode) bug or
+  documented limitation.
 
 ### Jenkins run #56 (asan_gcc14-ubsan, PS 8.4.10-10, db5c2a0 on upstream 488d41c)
 
