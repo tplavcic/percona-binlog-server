@@ -11734,3 +11734,125 @@ BOOST_AUTO_TEST_CASE(ListenerAnswersUnknownSystemVariablesLikeMySQL) {
       },
       {.test_cases = 10U, .slow = true});
 }
+
+// ---------------------------------------------------------------------------
+// D85: readers pass a binlog left empty by a source crash (Hrvoje's ticket
+// 107, the reader side of PBT-035 / PBS-72)
+// ---------------------------------------------------------------------------
+
+// Position mode. The source is killed after FLUSH BINARY LOGS and before
+// its next transaction, so its binlog N holds only FORMAT_DESCRIPTION /
+// PREVIOUS_GTIDS and no terminating event; after the restart it writes to
+// N+1. pull reconnects at N:4, gets N's preamble and an artificial ROTATE
+// to N+1, and keeps N as the binlog magic only (ticket 107). A debug pull
+// may first abort on PBT-035's assertion: it is started again, as an
+// operator would, since the next start resumes from N+1. Then a
+// non-blocking dump from the listener, from the server's first binlog at
+// position 4, must end without an error, reach the server's newest binlog
+// and send every transaction the server has (ticket 107: the session ends
+// with "Failed to fetch preamble block from storage" when it reaches N).
+BOOST_AUTO_TEST_CASE(ListenerReadsPastBinlogLeftEmptyByCrashMySQL) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        auto server{std::make_unique<server_session>()};
+        start_case(tc, *server);
+        const auto options{draw_options(tc, false)};
+        pbt::note(tc, "binlog_server: " + describe(options));
+        const auto storage{make_storage(options)};
+        pbt::note(tc, "workload:");
+        auto workload{draw_workload(tc, server->info, 3U)};
+        workload.push_back(operation{.kind = op_kind::insert_rows, .count = 1});
+        apply_all(tc, server->sql, workload);
+        pull_process pull{tc, *storage};
+        wait_until_pull_caught_up(tc, server->sql, pull);
+        const auto delay{tc.draw("crash_after_ms",
+                                 gs::sampled_from<std::uint64_t>({200U, 1000U, 3000U}))};
+        pbt::note(tc, "FLUSH BINARY LOGS, kill -9 the server " + std::to_string(delay) +
+                          " ms later and restart it");
+        server->sql.exec("FLUSH BINARY LOGS");
+        wait_ms(delay);
+        server.reset();
+        control_server("crash");
+        server = std::make_unique<server_session>();
+
+        // pull reconnects (idle_time); a debug build may abort on PBT-035
+        // right then: start it again
+        bool restarted{false};
+        const auto keep_pull_running{[&]() {
+          if (!restarted && pull.has_exited()) {
+            pbt::note(tc, "pull exited after the crash (PBT-035), log:" + log_tail(*storage));
+            pbt::note(tc, "start pull again");
+            restarted = true;
+            pull.launch();
+          }
+        }};
+        const auto deadline{std::chrono::steady_clock::now() + std::chrono::seconds{10}};
+        while (std::chrono::steady_clock::now() < deadline) {
+          keep_pull_running();
+          if (!server->sql
+                   .query("SELECT id FROM information_schema.processlist "
+                          "WHERE command LIKE 'Binlog Dump%'")
+                   .empty()) {
+            break;
+          }
+          wait_ms(200U);
+        }
+        wait_ms(1000U);
+        keep_pull_running();
+        pbt::note(tc, "after the restart:");
+        apply_all(tc, server->sql,
+                  {operation{.kind = op_kind::insert_rows,
+                             .count = tc.draw("rows_after", gs::integers<int>(
+                                                                {.min_value = 1, .max_value = 3}))}});
+        wait_ms(1500U);
+        keep_pull_running();
+        wait_until_pull_caught_up(tc, server->sql, pull);
+
+        const auto binlogs{server_binlogs(server->sql)};
+        std::size_t server_transactions{0U};
+        std::string sizes;
+        for (const auto &binlog : binlogs) {
+          const auto walked{walk(server_file(server->info, binlog.name), "server " + binlog.name)};
+          server_transactions += walked.transactions;
+          sizes += binlog.name + "(" + std::to_string(walked.transactions) + ") ";
+        }
+        pbt::note(tc, "server binlogs (transactions): " + sizes);
+        pull.wait_until_listening();
+        const auto first{binlogs.front().name};
+        pbt::note(tc, "dump from the listener: " + first + ":4");
+        const auto served{dump_binlog(listener_port(), "replica", "replica-password", first,
+                                      4U, true)};
+        std::size_t served_transactions{0U};
+        std::string last_rotate;
+        constexpr std::size_t header_size{19U};
+        for (const auto &event : served.events) {
+          if (event.size() < header_size) {
+            continue;
+          }
+          const auto type{static_cast<std::uint8_t>(event[4])};
+          const auto log_pos{le32(event, 13U)};
+          if ((type == gtid_event || type == gtid_tagged_event ||
+               type == anonymous_gtid_event) &&
+              log_pos != 0U) {
+            ++served_transactions;
+          }
+          if (type == rotate_event && event.size() >= header_size + 8U + 4U) {
+            last_rotate = event.substr(header_size + 8U, event.size() - header_size - 8U - 4U);
+          }
+        }
+        pbt::note(tc, "listener sent " + std::to_string(served.events.size()) + " events, " +
+                          std::to_string(served_transactions) + " transactions, last ROTATE to '" +
+                          last_rotate + "'");
+        if (!served.error.empty() || served_transactions != server_transactions) {
+          pbt::note(tc, "binlog_server log:" + log_tail(*storage));
+        }
+        pull.stop();
+        pbt::require(served.error.empty(),
+                     "the dump from the listener ended with an error: " + served.error);
+        pbt::require_equal(last_rotate, binlogs.back().name,
+                           "the dump reaches the server's newest binlog");
+        pbt::require_equal(served_transactions, server_transactions,
+                           "transactions sent by the listener vs on the server");
+      },
+      {.test_cases = 10U, .slow = true});
+}

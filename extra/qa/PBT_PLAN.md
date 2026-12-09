@@ -273,6 +273,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D82 | `storage_property_test::KeyringLoadsOnlyIfEveryKeySizeMatchesItsCipher`: a keyring file of 1 - 4 records (ECB / CBC / CTR / GCM ciphers of AES / ARIA / CAMELLIA), each key of the size its cipher needs or of another size (1 - 64 bytes): `keyring_record_collection` loads iff every key size matches; otherwise it fails with "key data length mismatch in keyring record '<id>': <N> bytes, <cipher> needs <M>" for the first invalid record (upstream PBS-160, 488d41c; README: the whole keyring is validated) | ✅ (passes in #55) |
 | D83 | `storage_property_test::RepositorySampleKeyringsLoad`: the sample `keyring_data.json` in the repository root and the keyring example in README "Keyring file format" load, and every record's key size matches its cipher (Hrvoje's ticket 52, fixed by PBS-160 - a regression guard) | ✅ (passes in #55) |
 | D84 | `mysql_property_test::ListenerAnswersUnknownSystemVariablesLikeMySQL`: a logged-in listener client sends 1 - 3 `SELECT @@global. / @@GLOBAL. / @@<name>` for `rpl_semi_sync_source_enabled`, `rpl_semi_sync_master_enabled` or a random unknown name, then `SELECT @@GLOBAL.SERVER_ID` on the same session: each unknown variable gets 1193 (ER_UNKNOWN_SYSTEM_VARIABLE), SERVER_ID is answered, pull keeps running (Hrvoje's ticket 103, PBS-185) | ✅ (confirms PBT-097 in #55) |
+| D85 | `mysql_property_test::ListenerReadsPastBinlogLeftEmptyByCrashMySQL`: position mode, pull running; FLUSH BINARY LOGS, the source killed 0.2 / 1 / 3 s later (no transaction in the new binlog N) and restarted, 1 - 3 rows after the restart (a debug pull that aborts on PBT-035 is started once more): a non-blocking dump from the listener, from the server's first binlog at position 4, ends without an error, reaches the server's newest binlog and sends every transaction the server has (Hrvoje's ticket 107, the reader side of PBT-035 / PBS-72) | ⏳ (expected to fail: PBT-098) |
 | D9 | `PurgeOnServerMySQL`: `PURGE BINARY LOGS TO` before / after the storage got the binlogs; fetch succeeds exactly when the server still has what the storage needs (position: its newest binlog; GTID: gtid_purged covered; empty storage), else exits 1 leaving the storage unchanged | ✅ |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
@@ -1148,6 +1149,21 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
 - D84 `ListenerAnswersUnknownSystemVariablesLikeMySQL` confirms PBT-097 (medium, Hrvoje's ticket 103 / PBS-185) in its first case: `SELECT @@global.rpl_semi_sync_source_enabled` got 1064 "Syntax error" instead of 1193; the session stayed usable (SERVER_ID answered) and pull kept running.
 - Possibly fixed, kept open (same as #54): PBT-035, PBT-069, PBT-050, PBT-076 (their other rows still fail).
 - Changed messages (same issues, other counterexamples): PBT-040 now a stored binlog.000001 differing from the server's at offset 0 (was the rw.000001 magic); PBT-060 a 16.8 MB event; PBT-028 the overflow at chrono.h:702 (addition) instead of :227; PBT-058 5.2 MB uploaded for 765 KB with checkpoint_size 64K; PBT-059 metadata.json 31 -> 54 bytes; PBT-075 binlog.000003; other values for PBT-004, 011, 031, 070, 074, 080, 087, 089.
+
+### Hrvoje's ticket 107 automated (2026-12-09, pbt-auto/2026-12-09)
+
+- No upstream change since 488d41c (percona/main unchanged on 2026-12-09).
+- Added D85 for Hrvoje's ticket 107 (high, no Jira key yet): after a source
+  crash right after a rotation the stored binlog N stays the binlog magic
+  only, and a dump that reaches it ends with "Failed to fetch preamble block
+  from storage" (`sender_single_file_context::populate_preamble()`).
+  Expected to fail: PBT-098 (high), first run pending. A debug pull that
+  aborts on PBT-035 first is restarted once so that the reader side is
+  checked on its own.
+- Hrvoje's tickets 108 (GTID mode stops for good after a binlog_checksum
+  NONE binlog; README documents CRC32 as a rewrite-mode requirement) and
+  109 (PBS-165 regression: a GTID-mode start no longer validates the last
+  binlog's encryption record) noted as candidates.
 
 ## 6. Open questions
 
