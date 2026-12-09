@@ -273,7 +273,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D82 | `storage_property_test::KeyringLoadsOnlyIfEveryKeySizeMatchesItsCipher`: a keyring file of 1 - 4 records (ECB / CBC / CTR / GCM ciphers of AES / ARIA / CAMELLIA), each key of the size its cipher needs or of another size (1 - 64 bytes): `keyring_record_collection` loads iff every key size matches; otherwise it fails with "key data length mismatch in keyring record '<id>': <N> bytes, <cipher> needs <M>" for the first invalid record (upstream PBS-160, 488d41c; README: the whole keyring is validated) | ✅ (passes in #55) |
 | D83 | `storage_property_test::RepositorySampleKeyringsLoad`: the sample `keyring_data.json` in the repository root and the keyring example in README "Keyring file format" load, and every record's key size matches its cipher (Hrvoje's ticket 52, fixed by PBS-160 - a regression guard) | ✅ (passes in #55) |
 | D84 | `mysql_property_test::ListenerAnswersUnknownSystemVariablesLikeMySQL`: a logged-in listener client sends 1 - 3 `SELECT @@global. / @@GLOBAL. / @@<name>` for `rpl_semi_sync_source_enabled`, `rpl_semi_sync_master_enabled` or a random unknown name, then `SELECT @@GLOBAL.SERVER_ID` on the same session: each unknown variable gets 1193 (ER_UNKNOWN_SYSTEM_VARIABLE), SERVER_ID is answered, pull keeps running (Hrvoje's ticket 103, PBS-185) | ✅ (confirms PBT-097 in #55) |
-| D85 | `mysql_property_test::ListenerReadsPastBinlogLeftEmptyByCrashMySQL`: position mode, pull running; FLUSH BINARY LOGS, the source killed 0.2 / 1 / 3 s later (no transaction in the new binlog N) and restarted, 1 - 3 rows after the restart (a debug pull that aborts on PBT-035 is started once more): a non-blocking dump from the listener, from the server's first binlog at position 4, ends without an error, reaches the server's newest binlog and sends every transaction the server has (Hrvoje's ticket 107, the reader side of PBT-035 / PBS-72) | ⏳ (expected to fail: PBT-098) |
+| D85 | `mysql_property_test::ListenerReadsPastBinlogLeftEmptyByCrashMySQL`: position mode, pull running; FLUSH BINARY LOGS, the source killed 0.2 / 1 / 3 s later (no transaction in the new binlog N) and restarted, 1 - 3 rows after the restart (a debug pull that aborts on PBT-035 is started once more): a non-blocking dump from the listener, from the server's first binlog at position 4, ends without an error, reaches the server's newest binlog and sends every transaction the server has (Hrvoje's ticket 107, the reader side of PBT-035 / PBS-72) | ✅ (confirms PBT-098 in #56) |
 | D9 | `PurgeOnServerMySQL`: `PURGE BINARY LOGS TO` before / after the storage got the binlogs; fetch succeeds exactly when the server still has what the storage needs (position: its newest binlog; GTID: gtid_purged covered; empty storage), else exits 1 leaving the storage unchanged | ✅ |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
@@ -1164,6 +1164,13 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
   NONE binlog; README documents CRC32 as a rewrite-mode requirement) and
   109 (PBS-165 regression: a GTID-mode start no longer validates the last
   binlog's encryption record) noted as candidates.
+
+### Jenkins run #56 (asan_gcc14-ubsan, PS 8.4.10-10, db5c2a0 on upstream 488d41c)
+
+- 272 properties: 181 passed, 91 failed, all of them known. No new issues and no regressions.
+- D85 `ListenerReadsPastBinlogLeftEmptyByCrashMySQL` confirms PBT-098 (high, Hrvoje's ticket 107) in its first case: one insert, FLUSH BINARY LOGS, the source killed 200 ms later; the server has binlog.000001 (1 transaction), .000002 (0) and .000003 (4); the debug pull first aborted on PBT-035 and was restarted; a listener dump from binlog.000001:4 sent 9 events (1 transaction) and a ROTATE to binlog.000002, then the session ended with "Failed to fetch preamble block from storage".
+- Possibly fixed, kept open (same as #55): PBT-035, PBT-069, PBT-050, PBT-076 (their other rows still fail).
+- Changed messages (same issues, other counterexamples): PBT-031 a too-old timestamp answered with success instead of "Timestamp is too old"; PBT-040 list previous_gtids of rw.000002; PBT-022 invalid serializable_field_size in gtid_tagged_log; PBT-088 the materialized FORMAT_DESCRIPTION cannot be parsed; PBT-037 a dump request inside an event; PBT-060 a 20 MB event; PBT-058 4.9 MB uploaded for 197 KB (checkpoint_size 1); other values for PBT-004, 011, 028, 056, 070, 074, 080, 087, 089.
 
 ## 6. Open questions
 
