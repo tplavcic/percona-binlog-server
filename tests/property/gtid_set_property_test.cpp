@@ -686,6 +686,86 @@ BOOST_AUTO_TEST_CASE(SubtractIntervalRejectsOutOfRangeUpperBound) {
   });
 }
 
+// D87 (Hrvoje's ticket 3 / PBS-70, update of 2026-12-04): MySQL's largest
+// valid gno is 2^63-2 (sql/rpl_gtid.h: GNO_END = INT64_MAX and a gno must be
+// < GNO_END; GTID_SUBTRACT('U:9223372036854775807', '') fails with
+// "Malformed GTID set specification" on 8.4 and 9.7). PBS uses
+// max_gno = INT64_MAX (common_types.hpp), so it accepts 2^63-1. The
+// reference model keeps 2^63-1 as its bound (the other properties compare PBS
+// against it); this property checks the MySQL bound on its own: 2^63-1 as a
+// single gno, as an interval end or start in text, in the gtid constructor,
+// in gtid_set::add() and as the add_interval() upper bound must be rejected
+// with std::invalid_argument, leaving the set empty.
+BOOST_AUTO_TEST_CASE(GnoInt64MaxIsRejectedLikeMySQL) {
+  static constexpr std::uint64_t mysql_gno_end{9223372036854775807ULL};
+  static constexpr std::uint64_t mysql_max_gno{mysql_gno_end - 1ULL};
+  pbt::check([](hegel::TestCase &tc) {
+    const auto key{tc.draw("tsid", model::tsids())};
+    const auto lower{tc.draw(
+        "lower", gs::one_of<std::uint64_t>(
+                     {gs::integers<std::uint64_t>(
+                          {.min_value = 1ULL, .max_value = mysql_max_gno}),
+                      gs::integers<std::uint64_t>(
+                          {.min_value = mysql_max_gno - 40ULL,
+                           .max_value = mysql_max_gno})}))};
+    const auto path{tc.draw(
+        "path", gs::integers<int>({.min_value = 0, .max_value = 5}))};
+    const auto uuid{to_sut_uuid(key.uuid)};
+    const auto tag{to_sut_tag(key.tag)};
+    std::string prefix{model::uuid_to_string(key.uuid)};
+    if (!key.tag.empty()) {
+      prefix += ":" + key.tag;
+    }
+    const std::string end_text{std::to_string(mysql_gno_end)};
+    gtids::gtid_set value;
+    switch (path) {
+    case 0:
+    case 1:
+    case 2: {
+      std::string text{prefix + ":"};
+      if (path == 0) {
+        text += end_text;
+      } else if (path == 1) {
+        text += std::to_string(lower) + "-" + end_text;
+      } else {
+        text += end_text + "-" + end_text;
+      }
+      tc.note("text = '" + text + "'");
+      pbt::require_throws<std::invalid_argument>(
+          [&] { [[maybe_unused]] const gtids::gtid_set parsed{text}; },
+          "GTID set text with gno 2^63-1 must be rejected (MySQL: Malformed "
+          "GTID set specification)");
+      break;
+    }
+    case 3:
+      tc.note("gtid{uuid, tag, 2^63-1}");
+      pbt::require_throws<std::invalid_argument>(
+          [&] {
+            [[maybe_unused]] const gtids::gtid single{uuid, tag,
+                                                      mysql_gno_end};
+          },
+          "gtid with gno 2^63-1 must be rejected (MySQL: largest gno is "
+          "2^63-2)");
+      break;
+    case 4:
+      tc.note("gtid_set::add(uuid, tag, 2^63-1)");
+      pbt::require_throws<std::invalid_argument>(
+          [&] { value.add(uuid, tag, mysql_gno_end); },
+          "gtid_set::add() with gno 2^63-1 must be rejected");
+      break;
+    default:
+      tc.note("gtid_set::add_interval(uuid, tag, " + std::to_string(lower) +
+              ", 2^63-1)");
+      pbt::require_throws<std::invalid_argument>(
+          [&] { value.add_interval(uuid, tag, lower, mysql_gno_end); },
+          "gtid_set::add_interval() with upper bound 2^63-1 must be "
+          "rejected");
+      break;
+    }
+    pbt::require(value.is_empty(), "a rejected call must leave the set empty");
+  });
+}
+
 // ---------------------------------------------------------------------------
 // binary decoding of malformed input
 // ---------------------------------------------------------------------------

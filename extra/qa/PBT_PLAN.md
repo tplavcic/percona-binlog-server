@@ -275,6 +275,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D84 | `mysql_property_test::ListenerAnswersUnknownSystemVariablesLikeMySQL`: a logged-in listener client sends 1 - 3 `SELECT @@global. / @@GLOBAL. / @@<name>` for `rpl_semi_sync_source_enabled`, `rpl_semi_sync_master_enabled` or a random unknown name, then `SELECT @@GLOBAL.SERVER_ID` on the same session: each unknown variable gets 1193 (ER_UNKNOWN_SYSTEM_VARIABLE), SERVER_ID is answered, pull keeps running (Hrvoje's ticket 103, PBS-185) | ✅ (confirms PBT-097 in #55) |
 | D85 | `mysql_property_test::ListenerReadsPastBinlogLeftEmptyByCrashMySQL`: position mode, pull running; FLUSH BINARY LOGS, the source killed 0.2 / 1 / 3 s later (no transaction in the new binlog N) and restarted, 1 - 3 rows after the restart (a debug pull that aborts on PBT-035 is started once more): a non-blocking dump from the listener, from the server's first binlog at position 4, ends without an error, reaches the server's newest binlog and sends every transaction the server has (Hrvoje's ticket 107, the reader side of PBT-035 / PBS-72) | ✅ (confirms PBT-098 in #56) |
 | D86 | `mysql_property_test::GtidStartValidatesLastBinlogEncryptionMySQL`: GTID (rewrite) mode, encrypted file storage; one fetch of 1 - 4 transactions, then one damage: in the last binlog's `<binlog>.json` the data cipher made CBC or an unknown name, the data IV or the wrapped file key shortened, or (GCM KEK) the GCM tag changed; or (GCM KEK) the keyring's KEK replaced by other bytes under the same id; 1 - 3 more transactions: fetch refuses (exit code != 0, no crash) and writes no new file (Hrvoje's ticket 109, regression from PBS-165) | ✅ (confirms PBT-099 in #58) |
+| D87 | `gtid_set_property_test::GnoInt64MaxIsRejectedLikeMySQL`: gno 2^63-1 (MySQL's GNO_END; the largest valid gno is 2^63-2) as a single gno, an interval end or start in GTID set text, in the `gtid` constructor, `gtid_set::add()` and the `add_interval()` upper bound is rejected with std::invalid_argument and leaves the set empty (Hrvoje's ticket 3 / PBS-70, update of 2026-12-04). The reference model keeps 2^63-1 as its bound so the other properties are unchanged | ⏳ (PBT-002, first run pending) |
 | D9 | `PurgeOnServerMySQL`: `PURGE BINARY LOGS TO` before / after the storage got the binlogs; fetch succeeds exactly when the server still has what the storage needs (position: its newest binlog; GTID: gtid_purged covered; empty storage), else exits 1 leaving the storage unchanged | ✅ |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
@@ -1191,6 +1192,20 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
 - `--filter GtidStartValidatesLastBinlogEncryption`: 1 property, failed as known (PBT-099). No other property ran; the dashboard stays on #56 until the next full run.
 - D86 confirms PBT-099 (medium, Hrvoje's ticket 109) in its first case: KEK AES-128-ECB, data AES-128-CTR; one transaction fetched into rw.000001, `file_data_envelope.cipher` changed to AES-128-CBC in rw.000001.json, one more transaction: fetch exits 0 and creates rw.000002 instead of refusing to start.
 - First run against PS 8.4.13-13 (earlier runs: 8.4.10-10).
+
+### Daily cycle 2026-12-10 (pbt-auto/2026-12-10)
+
+- Upstream: percona/main 488d41c..6924845, one commit: "Version bumped to
+  0.5.0 (updated release notes)" (#247) - packaging/debian/changelog and
+  packaging/rpm/binlog-server.spec only (release notes for PBS 0.5.0; tag
+  pbs-0.5.0, branch 0.5). No source change, no property affected.
+- Added D87 for the 2026-12-04 update of Hrvoje's ticket 3 (PBS-70):
+  MySQL's largest gno is 2^63-2, PBS accepts 2^63-1. Expected to fail as
+  PBT-002 (medium), first run pending. A separate property instead of a
+  change of the model's `max_gno`, so the existing gtid_set properties keep
+  their oracle.
+- Hrvoje's page has a new ticket 110 (PBS-60, low): a failed first start
+  locks an empty storage to its replication mode. Candidate.
 
 ## 6. Open questions
 
