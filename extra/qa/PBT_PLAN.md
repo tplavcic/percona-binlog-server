@@ -275,7 +275,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D84 | `mysql_property_test::ListenerAnswersUnknownSystemVariablesLikeMySQL`: a logged-in listener client sends 1 - 3 `SELECT @@global. / @@GLOBAL. / @@<name>` for `rpl_semi_sync_source_enabled`, `rpl_semi_sync_master_enabled` or a random unknown name, then `SELECT @@GLOBAL.SERVER_ID` on the same session: each unknown variable gets 1193 (ER_UNKNOWN_SYSTEM_VARIABLE), SERVER_ID is answered, pull keeps running (Hrvoje's ticket 103, PBS-185) | ✅ (confirms PBT-097 in #55) |
 | D85 | `mysql_property_test::ListenerReadsPastBinlogLeftEmptyByCrashMySQL`: position mode, pull running; FLUSH BINARY LOGS, the source killed 0.2 / 1 / 3 s later (no transaction in the new binlog N) and restarted, 1 - 3 rows after the restart (a debug pull that aborts on PBT-035 is started once more): a non-blocking dump from the listener, from the server's first binlog at position 4, ends without an error, reaches the server's newest binlog and sends every transaction the server has (Hrvoje's ticket 107, the reader side of PBT-035 / PBS-72) | ✅ (confirms PBT-098 in #56) |
 | D86 | `mysql_property_test::GtidStartValidatesLastBinlogEncryptionMySQL`: GTID (rewrite) mode, encrypted file storage; one fetch of 1 - 4 transactions, then one damage: in the last binlog's `<binlog>.json` the data cipher made CBC or an unknown name, the data IV or the wrapped file key shortened, or (GCM KEK) the GCM tag changed; or (GCM KEK) the keyring's KEK replaced by other bytes under the same id; 1 - 3 more transactions: fetch refuses (exit code != 0, no crash) and writes no new file (Hrvoje's ticket 109, regression from PBS-165) | ✅ (confirms PBT-099 in #58) |
-| D87 | `gtid_set_property_test::GnoInt64MaxIsRejectedLikeMySQL`: gno 2^63-1 (MySQL's GNO_END; the largest valid gno is 2^63-2) as a single gno, an interval end or start in GTID set text, in the `gtid` constructor, `gtid_set::add()` and the `add_interval()` upper bound is rejected with std::invalid_argument and leaves the set empty (Hrvoje's ticket 3 / PBS-70, update of 2026-12-04). The reference model keeps 2^63-1 as its bound so the other properties are unchanged | ⏳ (PBT-002, first run pending) |
+| D87 | `gtid_set_property_test::GnoInt64MaxIsRejectedLikeMySQL`: gno 2^63-1 (MySQL's GNO_END; the largest valid gno is 2^63-2) as a single gno, an interval end or start in GTID set text, in the `gtid` constructor, `gtid_set::add()` and the `add_interval()` upper bound is rejected with std::invalid_argument and leaves the set empty (Hrvoje's ticket 3 / PBS-70, update of 2026-12-04). The reference model keeps 2^63-1 as its bound so the other properties are unchanged | ✅ (PBT-002, confirmed #60) |
 | D9 | `PurgeOnServerMySQL`: `PURGE BINARY LOGS TO` before / after the storage got the binlogs; fetch succeeds exactly when the server still has what the storage needs (position: its newest binlog; GTID: gtid_purged covered; empty storage), else exits 1 leaving the storage unchanged | ✅ |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
@@ -1206,6 +1206,38 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
   their oracle.
 - Hrvoje's page has a new ticket 110 (PBS-60, low): a failed first start
   locks an empty storage to its replication mode. Candidate.
+
+### Jenkins run #60 (asan_gcc14-ubsan, PS 8.4.13-13, 4316819 on upstream 488d41c)
+
+- First full run on PS 8.4.13-13 (#56 and earlier: 8.4.10-10). #59 (c40f843,
+  without D87) was aborted by the owner.
+- 274 properties: 181 passed, 93 failed: 92 known, 1 new, 0 regressions.
+- New, triaged as PBT-020 (low, existing issue, new row):
+  `ReplicaOfPositionStorageGtidOffMySQL` - the source rotated at
+  max_binlog_size 4096 after the last transaction and has binlog.000002
+  without transactions (source at binlog.000002:158); a MySQL replica of the
+  listener stays at binlog.000002:4 for 30 s, consistent with PBT-020 (the
+  preamble of a new binlog is not checkpointed, so it is not served until
+  the first transaction). First seen in this run (a rare workload shape: the
+  last insert has to end exactly at a size rotation); not a PS 8.4.13
+  change as far as the counterexample shows. The row's match requires the
+  replica to sit at position 4 of the source's current binlog, so other
+  catch-up failures stay new.
+- D87 `GnoInt64MaxIsRejectedLikeMySQL` confirms PBT-002 (medium, Hrvoje's
+  ticket 3 update): `11111111-aaaa-1111-aaaa-111111111111:9223372036854775807`
+  is parsed without an exception.
+- Possibly fixed, kept open: PBT-035, PBT-069, PBT-050, PBT-076 (same as
+  #55 / #56; their other rows still fail) and PBT-011
+  (`CtrOffsetHandlesCounterCarry` passed this time: it needs an IV within a
+  file's length of a 64-bit wrap, which random cases rarely draw).
+- Changed messages (same issues, other counterexamples; PS version strings
+  and sizes): PBT-040 `stored rw.000001: binlog magic` (was previous_gtids of
+  rw.000002); PBT-058 5.3 MB uploaded for 407 KB stored (checkpoint_size
+  4K); PBT-060 16.8 MB event; PBT-031 a timestamp search returns
+  binlog.000044 and .000045 instead of .000044; PBT-088 the materialized FDE
+  loses its footer (123 -> 119 bytes); PBT-056, PBT-089 numbers only.
+- Upstream on this day: 6924845 (version 0.5.0, packaging only) is not in
+  4316819; no source change since 488d41c.
 
 ## 6. Open questions
 

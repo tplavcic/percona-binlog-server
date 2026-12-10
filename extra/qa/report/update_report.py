@@ -60,7 +60,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parent.parent
+REPO = HERE.parents[2]
 BUILD_DIR = "/work/percona-binlog-server-build-{variant}-pbt"
 SRC_DIR = "/work/percona-binlog-server"
 
