@@ -276,6 +276,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D85 | `mysql_property_test::ListenerReadsPastBinlogLeftEmptyByCrashMySQL`: position mode, pull running; FLUSH BINARY LOGS, the source killed 0.2 / 1 / 3 s later (no transaction in the new binlog N) and restarted, 1 - 3 rows after the restart (a debug pull that aborts on PBT-035 is started once more): a non-blocking dump from the listener, from the server's first binlog at position 4, ends without an error, reaches the server's newest binlog and sends every transaction the server has (Hrvoje's ticket 107, the reader side of PBT-035 / PBS-72) | ✅ (confirms PBT-098 in #56) |
 | D86 | `mysql_property_test::GtidStartValidatesLastBinlogEncryptionMySQL`: GTID (rewrite) mode, encrypted file storage; one fetch of 1 - 4 transactions, then one damage: in the last binlog's `<binlog>.json` the data cipher made CBC or an unknown name, the data IV or the wrapped file key shortened, or (GCM KEK) the GCM tag changed; or (GCM KEK) the keyring's KEK replaced by other bytes under the same id; 1 - 3 more transactions: fetch refuses (exit code != 0, no crash) and writes no new file (Hrvoje's ticket 109, regression from PBS-165) | ✅ (confirms PBT-099 in #58) |
 | D87 | `gtid_set_property_test::GnoInt64MaxIsRejectedLikeMySQL`: gno 2^63-1 (MySQL's GNO_END; the largest valid gno is 2^63-2) as a single gno, an interval end or start in GTID set text, in the `gtid` constructor, `gtid_set::add()` and the `add_interval()` upper bound is rejected with std::invalid_argument and leaves the set empty (Hrvoje's ticket 3 / PBS-70, update of 2026-12-04). The reference model keeps 2^63-1 as its bound so the other properties are unchanged | ✅ (PBT-002, confirmed #60) |
+| D88 | `mysql_property_test::FailedFirstStartDoesNotLockReplicationModeMySQL`: an empty storage, 1 - 5 operations on the source; the first start fails before storing anything - GTID (rewrite) mode against a gtid_mode OFF source (fetch or pull) or nothing listening on the source port (fetch), either direction gtid -> position or position -> gtid; the storage holds no binlog (premise); fetch with the corrected configuration (the other mode, the real port) succeeds and the storage then matches the source (Hrvoje's ticket 110, PBS-60) | ⏳ (expected to fail: PBT-100, first run pending) |
 | D9 | `PurgeOnServerMySQL`: `PURGE BINARY LOGS TO` before / after the storage got the binlogs; fetch succeeds exactly when the server still has what the storage needs (position: its newest binlog; GTID: gtid_purged covered; empty storage), else exits 1 leaving the storage unchanged | ✅ |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
@@ -1238,6 +1239,21 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
   loses its footer (123 -> 119 bytes); PBT-056, PBT-089 numbers only.
 - Upstream on this day: 6924845 (version 0.5.0, packaging only) is not in
   4316819; no source change since 488d41c.
+
+### Daily cycle 2026-12-11 (pbt-auto/2026-12-11)
+
+- Upstream: no change (percona/main still 6924845, the 0.5.0 version bump).
+  The branch continues pbt-auto/2026-12-10-triage60 (Jenkins #60 triage),
+  which was not yet on origin.
+- Added D88 for Hrvoje's ticket 110 (PBS-60, low): a first start that fails
+  before storing anything locks the empty storage to its replication mode.
+  Expected to fail: PBT-100 (low), first run pending.
+- ReplicaOfPositionStorageGtidOffMySQL: on a catch-up timeout the property
+  now notes the storage objects (name and size) and the source's binlogs, to
+  confirm the PBT-020 inference from run #60 (listener serves a new binlog
+  without its preamble).
+- Hrvoje's page has tickets 111 - 114 (0.5.0 packaging and release notes):
+  not property material.
 
 ## 6. Open questions
 

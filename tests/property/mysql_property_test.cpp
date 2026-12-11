@@ -3848,6 +3848,16 @@ BOOST_AUTO_TEST_CASE(ReplicaOfPositionStorageGtidOffMySQL) {
           if (std::chrono::steady_clock::now() >= deadline) {
             pbt::note(tc, "replica at " + field(status, "Relay_Source_Log_File") + ":" +
                               field(status, "Exec_Source_Log_Pos"));
+            // Which binlogs the storage holds (and how large) tells whether
+            // the listener lacks the source's last binlog or only its
+            // preamble (PBT-020 listener effect, run #60).
+            pbt::note(tc, "storage objects: " + storage_objects_text(*storage));
+            std::string server_binlogs;
+            for (const auto &row : server.sql.query("SHOW BINARY LOGS")) {
+              server_binlogs += row.at(0).value_or("NULL") + "(" +
+                                row.at(1).value_or("NULL") + ") ";
+            }
+            pbt::note(tc, "source binlogs: " + server_binlogs);
           }
           pbt::require(std::chrono::steady_clock::now() < deadline,
                        "the replica did not catch up with the source in 30 s");
@@ -12008,4 +12018,115 @@ BOOST_AUTO_TEST_CASE(GtidStartValidatesLastBinlogEncryptionMySQL) {
         pbt::require(added.empty(), "the refused fetch wrote new files: " + added);
       },
       {.test_cases = 20U, .slow = true});
+}
+
+// ===========================================================================
+// D88: a failed first start does not lock an empty storage to its mode
+// ===========================================================================
+
+// Hrvoje's ticket 110 (PBS-60): storage_core writes metadata.json with the
+// configured replication mode when it opens an empty storage, before it
+// connects to the source. A first start that fails before storing anything
+// (GTID mode against a gtid_mode OFF source, or nothing listening on the
+// source port) leaves a storage without binlogs; a storage without binlogs
+// has nothing to protect, so the next fetch with the other replication
+// mode (the corrected configuration) succeeds and stores the source's
+// binlogs / transactions.
+BOOST_AUTO_TEST_CASE(FailedFirstStartDoesNotLockReplicationModeMySQL) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        server_session server;
+        const auto direction{tc.draw("direction", gs::sampled_from<std::string>(
+                                                      {"gtid->position", "position->gtid"}))};
+        const bool first_gtid{direction == "gtid->position"};
+        // the source must suit the second (corrected) mode
+        start_case(tc, server, first_gtid ? "OFF" : "ON");
+        auto options{draw_options(tc, first_gtid)};
+        std::string failure{"nothing listening"};
+        if (first_gtid && tc.draw("gtid_mode_off_failure", gs::booleans())) {
+          failure = "source gtid_mode OFF";
+        }
+        if (failure == "nothing listening") {
+          // a port that was free a moment ago
+          const int probe{::socket(AF_INET, SOCK_STREAM, 0)};
+          sockaddr_in address{};
+          address.sin_family = AF_INET;
+          address.sin_port = 0;
+          address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+          socklen_t length{sizeof address};
+          // NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast)
+          ::bind(probe, reinterpret_cast<sockaddr *>(&address), sizeof address);
+          ::getsockname(probe, reinterpret_cast<sockaddr *>(&address), &length);
+          // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast)
+          ::close(probe);
+          options.mysql_port = ntohs(address.sin_port);
+        }
+        pbt::note(tc, direction + "; first start: " + describe(options) + "; failure: " +
+                          failure);
+        const auto storage{make_storage(options)};
+        pbt::note(tc, "workload:");
+        auto workload{draw_workload(tc, server.info, 4U)};
+        workload.push_back(operation{.kind = op_kind::insert_rows, .count = 1});
+        apply_all(tc, server.sql, workload);
+
+        // pull retries an unreachable source forever: only fetch there
+        const auto operation_name{
+            failure == "nothing listening"
+                ? std::string{"fetch"}
+                : tc.draw("first_operation", gs::sampled_from<std::string>({"fetch", "pull"}))};
+        {
+          background_run process{{operation_name, storage->config_path}};
+          const auto [result, in_time]{process.wait_for(std::chrono::seconds{60})};
+          pbt::note(tc, "first " + operation_name + ": " +
+                            (in_time ? result.describe() : std::string{"killed after 60 s"}));
+          pbt::require(in_time && !result.signaled && result.exit_code != 0,
+                       "premise: the first " + operation_name + " (" + failure +
+                           ") was expected to fail");
+        }
+        const auto listing{list(tc, *storage)};
+        pbt::require(listing.at("result").as_array().empty(),
+                     "premise: the failed first start stored no binlog");
+        pbt::note(tc, "storage objects after the failed start: " +
+                          storage_objects_text(*storage));
+
+        // the corrected configuration: the other mode, the real source port
+        auto second{options};
+        second.gtid_mode = !first_gtid;
+        second.mysql_port.reset();
+        if (second.gtid_mode) {
+          second.verify_checksum = true;
+          second.rewrite_file_size = tc.draw(
+              "rewrite_file_size_after", gs::sampled_from<std::string>({"1G", "16K", "64K"}));
+        } else {
+          second.rewrite_file_size.reset();
+        }
+        auto config{json::parse(read_file(storage->config_path)).as_object()};
+        config["connection"].as_object()["port"] = unsigned{settings().port};
+        {
+          auto &replication{config["replication"].as_object()};
+          replication["mode"] = second.gtid_mode ? "gtid" : "position";
+          replication["verify_checksum"] = second.verify_checksum;
+          if (second.rewrite_file_size) {
+            replication["rewrite"] = json::object{{"base_file_name", "rw"},
+                                                  {"file_size", *second.rewrite_file_size}};
+          } else {
+            replication.erase("rewrite");
+          }
+        }
+        std::ofstream{storage->config_path, std::ios::trunc} << json::serialize(config);
+        storage->options = second;
+        pbt::note(tc, "corrected configuration: " + describe(second));
+
+        const auto result{run({"fetch", storage->config_path})};
+        if (result.signaled || result.exit_code != 0) {
+          pbt::note(tc, "binlog_server log:" + log_tail(*storage, 10U));
+        }
+        pbt::require(!result.signaled && result.exit_code == 0,
+                     "fetch with the corrected configuration (" +
+                         std::string{second.gtid_mode ? "gtid" : "position"} +
+                         " mode) on a storage that holds no binlog was refused (" +
+                         result.describe() + "): the failed first start locked its mode");
+        require_storage_matches_server(tc, server.sql, server.info, *storage);
+      },
+      {.test_cases = 12U, .slow = true});
 }
