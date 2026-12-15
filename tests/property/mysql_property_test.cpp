@@ -10026,10 +10026,78 @@ void require_stored_transactions_complete(hegel::TestCase &tc, sql_connection &s
   }
 }
 
-void cut_transaction_case(hegel::TestCase &tc, bool lie) {
+// D89: the stored binlogs as a consumer (mysqlbinlog | mysql, a replica)
+// reads them: every transaction ends inside the binlog file that holds its
+// GTID event - with an XID, a COMMIT or a DDL query. A GTID + BEGIN (+ rows)
+// left at the end of a file is followed by the next file's
+// FORMAT_DESCRIPTION, and consumers roll it back without an error (Hrvoje's
+// ticket 82 update of 2026-12-07, since PBS-165 a new fetch opens a new
+// binlog). Returns "" or the first such file and transaction.
+std::string first_dangling_transaction(const pbs_storage &storage,
+                                       const std::vector<std::string> &names) {
+  for (const auto &name : names) {
+    const auto data{storage.plaintext(name)};
+    if (data.size() <= 4U) {
+      continue;
+    }
+    const auto walked{walk(data, "stored " + name)};
+    const std::size_t footer{walked.checksummed ? 4U : 0U};
+    bool open{false};
+    std::size_t events_in_open{0U};
+    std::string open_gtid;
+    std::size_t untagged{0U};
+    for (std::size_t i{0U}; i < walked.types.size(); ++i) {
+      const auto type{walked.types[i]};
+      const auto offset{walked.offsets[i]};
+      const auto end{i + 1U < walked.offsets.size() ? walked.offsets[i + 1U] : data.size()};
+      if (type == gtid_event || type == gtid_tagged_event || type == anonymous_gtid_event) {
+        open = true;
+        events_in_open = 1U;
+        open_gtid = type == gtid_event ? walked.untagged_gtids[untagged++]
+                                       : std::string{"tagged / anonymous"};
+        continue;
+      }
+      if (!open) {
+        continue;
+      }
+      ++events_in_open;
+      if (type == cut_xid_event) {
+        open = false;
+      } else if (type == cut_query_event) {
+        // QUERY body: post-header 13 bytes (db name length at 8, status
+        // variables length at 11), status variables, db name + NUL, query
+        const std::size_t body{offset + 19U};
+        if (end < body + 13U + footer) {
+          continue;
+        }
+        const std::size_t db_length{static_cast<unsigned char>(data[body + 8U])};
+        const std::size_t status_length{static_cast<unsigned char>(data[body + 11U]) |
+                                        (static_cast<std::size_t>(
+                                             static_cast<unsigned char>(data[body + 12U]))
+                                         << 8U)};
+        const std::size_t query{body + 13U + status_length + db_length + 1U};
+        const std::string text{query + footer <= end
+                                   ? data.substr(query, end - footer - query)
+                                   : std::string{}};
+        if (text != "BEGIN") {
+          open = false;  // COMMIT, or a DDL (a transaction on its own)
+        }
+      }
+    }
+    if (open) {
+      return name + " ends inside transaction " + open_gtid + " (" +
+             std::to_string(events_in_open) + " event(s), no XID / COMMIT)";
+    }
+  }
+  return {};
+}
+
+void cut_transaction_case(hegel::TestCase &tc, bool lie, bool consumer_view = false) {
   server_session server;
   start_case(tc, server);
-  auto options{draw_options(tc)};
+  // D89 (consumer_view): GTID mode, where the run after the attack reports
+  // success (Hrvoje's ticket 82)
+  auto options{consumer_view ? draw_options(tc, true) : draw_options(tc)};
   const bool pull{tc.draw("attacked_pull", gs::integers<int>({.min_value = 0, .max_value = 2})) ==
                   0};
   if (pull) {
@@ -10088,8 +10156,18 @@ void cut_transaction_case(hegel::TestCase &tc, bool lie) {
   pbt::require(in_time, std::string{"the attacked "} + (pull ? "pull did not stop" : "fetch did not end") +
                             " in time");
   pbt::require(!result.signaled, "the attacked run crashed (" + result.describe() + ")");
-  require_stored_transactions_complete(tc, server.sql, server.info, *storage,
-                                       "after the attacked run");
+  if (consumer_view) {
+    // D55 checks the stub itself; here: what the next successful run
+    // leaves for consumers
+    const auto names{listed_names(tc, *storage)};
+    const auto dangling{first_dangling_transaction(*storage, names)};
+    pbt::note(tc, "after the attacked run: stored " + joined(names) +
+                      (dangling.empty() ? std::string{"- no dangling transaction"}
+                                        : "- " + dangling));
+  } else {
+    require_stored_transactions_complete(tc, server.sql, server.info, *storage,
+                                         "after the attacked run");
+  }
 
   pbt::note(tc, "one more transaction, then fetch without the proxy");
   insert("after", 1);
@@ -10104,6 +10182,16 @@ void cut_transaction_case(hegel::TestCase &tc, bool lie) {
   pbt::require(!honest.signaled && honest.exit_code == 0,
                "fetch without the proxy after the attacked run failed twice (" +
                    honest.describe() + ")");
+  if (consumer_view) {
+    const auto names{listed_names(tc, *storage)};
+    const auto dangling{first_dangling_transaction(*storage, names)};
+    if (!dangling.empty()) {
+      pbt::note(tc, "stored binlogs: " + joined(names));
+      pbt::fail("fetch reported success, but the stored " + dangling +
+                ": a consumer meets the next binlog's FORMAT_DESCRIPTION and rolls the "
+                "transaction back without an error");
+    }
+  }
   require_storage_matches_server(tc, server.sql, server.info, *storage);
 }
 
@@ -10122,6 +10210,15 @@ BOOST_AUTO_TEST_CASE(CutOffTransactionIsNotStoredMySQL) {
 BOOST_AUTO_TEST_CASE(LoweredTransactionLengthIsNotStoredMySQL) {
   pbt::check([](hegel::TestCase &tc) { cut_transaction_case(tc, true); },
              {.test_cases = 20U, .slow = true});
+}
+
+// D89: after the attack of D55 in GTID mode, a fetch that reports success
+// leaves no stored binlog ending inside a transaction (what mysqlbinlog |
+// mysql and replicas silently roll back). Hrvoje's ticket 82 update of
+// 2026-12-07 (PBS-148, worse since PBS-165).
+BOOST_AUTO_TEST_CASE(LoweredTransactionLengthLeavesNoDanglingTransactionMySQL) {
+  pbt::check([](hegel::TestCase &tc) { cut_transaction_case(tc, true, true); },
+             {.test_cases = 15U, .slow = true});
 }
 
 // ---------------------------------------------------------------------------

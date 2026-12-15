@@ -277,6 +277,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D86 | `mysql_property_test::GtidStartValidatesLastBinlogEncryptionMySQL`: GTID (rewrite) mode, encrypted file storage; one fetch of 1 - 4 transactions, then one damage: in the last binlog's `<binlog>.json` the data cipher made CBC or an unknown name, the data IV or the wrapped file key shortened, or (GCM KEK) the GCM tag changed; or (GCM KEK) the keyring's KEK replaced by other bytes under the same id; 1 - 3 more transactions: fetch refuses (exit code != 0, no crash) and writes no new file (Hrvoje's ticket 109, regression from PBS-165) | ✅ (confirms PBT-099 in #58) |
 | D87 | `gtid_set_property_test::GnoInt64MaxIsRejectedLikeMySQL`: gno 2^63-1 (MySQL's GNO_END; the largest valid gno is 2^63-2) as a single gno, an interval end or start in GTID set text, in the `gtid` constructor, `gtid_set::add()` and the `add_interval()` upper bound is rejected with std::invalid_argument and leaves the set empty (Hrvoje's ticket 3 / PBS-70, update of 2026-12-04). The reference model keeps 2^63-1 as its bound so the other properties are unchanged | ✅ (PBT-002, confirmed #60) |
 | D88 | `mysql_property_test::FailedFirstStartDoesNotLockReplicationModeMySQL`: an empty storage, 1 - 5 operations on the source; the first start fails before storing anything - GTID (rewrite) mode against a gtid_mode OFF source (fetch or pull) or nothing listening on the source port (fetch), either direction gtid -> position or position -> gtid; the storage holds no binlog (premise); fetch with the corrected configuration (the other mode, the real port) succeeds and the storage then matches the source (Hrvoje's ticket 110, PBS-60) | ✅ (confirms PBT-100 in #61) |
+| D89 | `mysql_property_test::LoweredTransactionLengthLeavesNoDanglingTransactionMySQL`: the attack of D55 (a lowered `transaction_length`, CRC32 fixed, through the cut proxy; fetch or pull with checkpoint_size 1) in GTID (rewrite) mode; the stub itself is only noted; then one more transaction and fetch without the proxy: when it reports success, no stored binlog ends inside a transaction (GTID event without an XID / COMMIT / DDL in the same file), which mysqlbinlog \| mysql and replicas roll back without an error; then the storage matches the server (Hrvoje's ticket 82 update of 2026-12-07, PBS-148, worse since PBS-165) | ⏳ (PBT-080, first run pending) |
 | D9 | `PurgeOnServerMySQL`: `PURGE BINARY LOGS TO` before / after the storage got the binlogs; fetch succeeds exactly when the server still has what the storage needs (position: its newest binlog; GTID: gtid_purged covered; empty storage), else exits 1 leaving the storage unchanged | ✅ |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
@@ -1274,6 +1275,32 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
 - Possibly fixed, kept open as before: PBT-069, PBT-035, PBT-050, PBT-076.
 - Changed messages only: PBT-004, 074, 037 (inside an event instead of
   beyond the end), 058, 040 (position-mode variant), 028, 070.
+
+### Daily cycle 2026-12-15 (pbt-auto/2026-12-15)
+
+- Upstream: no change (percona/main still 6924845). No daily_sync.json
+  (launchd still not installed); fetched by hand. The branch continues
+  pbt-auto/2026-12-11-triage61 (Jenkins #61 triage), not yet on origin.
+- Added D89 (the quick add-on to D55 from the candidate list): Hrvoje's
+  ticket 82 update of 2026-12-07 - in GTID mode the next fetch after the
+  stub reports success and opens a new binlog, so consumers meet a dangling
+  BEGIN followed by a FORMAT_DESCRIPTION and roll the transaction back
+  silently (64 of 72 rows). D55 stops at the stub; D89 checks what the next
+  successful run leaves for consumers. Expected to fail: PBT-080 (high,
+  existing issue), first run pending.
+- Hrvoje's page (last update 2026-12-12): no new tickets. Jira links: PBS-198
+  = ticket 107 (PBT-098), PBS-199 = PBT-036, PBS-200 = PBT-037 (related to
+  PBS-112 / ticket 39), PBS-202 = the pull-reconnect part of PBT-076 (D81),
+  PBS-193 = the refused cipher name in the error message.
+- PBS-201 (Manish, Medium): a 4-byte binlog with a gap after the last
+  indexed one (binlog.000003 / .000010 after .000001) makes fetch fail with
+  "storage contains an object that is not referenced in the binlog index";
+  the ticket expects it to be removed like the following binlog. The README
+  ("Storage consistency checks") makes only the following binlog garbage, and
+  D20 `UnindexedObjectsFollowTheRulesMySQL` (gap_binlog) models the README
+  and passes. Open decision: change the oracle only if upstream accepts
+  PBS-201 (PBS never creates a non-consecutive binlog, so a gap file is not
+  a leftover of an interrupted rotation).
 
 ## 6. Open questions
 
