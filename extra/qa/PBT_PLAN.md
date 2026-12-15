@@ -277,7 +277,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D86 | `mysql_property_test::GtidStartValidatesLastBinlogEncryptionMySQL`: GTID (rewrite) mode, encrypted file storage; one fetch of 1 - 4 transactions, then one damage: in the last binlog's `<binlog>.json` the data cipher made CBC or an unknown name, the data IV or the wrapped file key shortened, or (GCM KEK) the GCM tag changed; or (GCM KEK) the keyring's KEK replaced by other bytes under the same id; 1 - 3 more transactions: fetch refuses (exit code != 0, no crash) and writes no new file (Hrvoje's ticket 109, regression from PBS-165) | ✅ (confirms PBT-099 in #58) |
 | D87 | `gtid_set_property_test::GnoInt64MaxIsRejectedLikeMySQL`: gno 2^63-1 (MySQL's GNO_END; the largest valid gno is 2^63-2) as a single gno, an interval end or start in GTID set text, in the `gtid` constructor, `gtid_set::add()` and the `add_interval()` upper bound is rejected with std::invalid_argument and leaves the set empty (Hrvoje's ticket 3 / PBS-70, update of 2026-12-04). The reference model keeps 2^63-1 as its bound so the other properties are unchanged | ✅ (PBT-002, confirmed #60) |
 | D88 | `mysql_property_test::FailedFirstStartDoesNotLockReplicationModeMySQL`: an empty storage, 1 - 5 operations on the source; the first start fails before storing anything - GTID (rewrite) mode against a gtid_mode OFF source (fetch or pull) or nothing listening on the source port (fetch), either direction gtid -> position or position -> gtid; the storage holds no binlog (premise); fetch with the corrected configuration (the other mode, the real port) succeeds and the storage then matches the source (Hrvoje's ticket 110, PBS-60) | ✅ (confirms PBT-100 in #61) |
-| D89 | `mysql_property_test::LoweredTransactionLengthLeavesNoDanglingTransactionMySQL`: the attack of D55 (a lowered `transaction_length`, CRC32 fixed, through the cut proxy; fetch or pull with checkpoint_size 1) in GTID (rewrite) mode; the stub itself is only noted; then one more transaction and fetch without the proxy: when it reports success, no stored binlog ends inside a transaction (GTID event without an XID / COMMIT / DDL in the same file), which mysqlbinlog \| mysql and replicas roll back without an error; then the storage matches the server (Hrvoje's ticket 82 update of 2026-12-07, PBS-148, worse since PBS-165) | ⏳ (PBT-080, first run pending) |
+| D89 | `mysql_property_test::LoweredTransactionLengthLeavesNoDanglingTransactionMySQL`: the attack of D55 (a lowered `transaction_length`, CRC32 fixed, through the cut proxy; fetch or pull with checkpoint_size 1) in GTID (rewrite) mode; the stub itself is only noted; then one more transaction and fetch without the proxy: when it reports success, no stored binlog ends inside a transaction (GTID event without an XID / COMMIT / DDL in the same file), which mysqlbinlog \| mysql and replicas roll back without an error; then the storage matches the server (Hrvoje's ticket 82 update of 2026-12-07, PBS-148, worse since PBS-165) | ✅ (PBT-080) |
 | D9 | `PurgeOnServerMySQL`: `PURGE BINARY LOGS TO` before / after the storage got the binlogs; fetch succeeds exactly when the server still has what the storage needs (position: its newest binlog; GTID: gtid_purged covered; empty storage), else exits 1 leaving the storage unchanged | ✅ |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
@@ -1301,6 +1301,30 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
   and passes. Open decision: change the oracle only if upstream accepts
   PBS-201 (PBS never creates a non-consecutive binlog, so a gap file is not
   a leftover of an interrupted rotation).
+
+### Jenkins run #62 (asan_gcc14-ubsan, PS 8.4.13-13, a000567 on upstream 488d41c)
+
+- 276 properties: 181 passed, 95 failed, all known (high 21, medium 35,
+  low 39); 0 new, 0 regressions. The only change in the failure list is
+  D89 (first run).
+- D89 `LoweredTransactionLengthLeavesNoDanglingTransactionMySQL` confirms the
+  consumer view of PBT-080 (high, Hrvoje's ticket 82 update of 2026-12-07).
+  Minimal case: GTID mode, pull with checkpoint_size 1, transaction_length
+  923 lowered to 79 (the GTID event alone), all 5 events sent. The attacked
+  pull exits 1 and leaves rw.000002 ending with the GTID event of
+  transaction :4. The next fetch exits 0 and starts rw.000003, so rw.000002
+  still ends inside that transaction (no XID / COMMIT), which consumers roll
+  back silently. The first failing case (before shrinking; lie after_gtid,
+  then EOF, encrypted storage) failed at the final storage comparison:
+  stored transaction :4 has 1 event, the server's has 5.
+- Possibly fixed, kept open as before: PBT-069, PBT-035, PBT-050, PBT-076
+  (fetch-run property; D81 for pull reconnects still fails), PBT-020
+  (ReplicaOfPositionStorageGtidOffMySQL row).
+- PBT-011 CtrOffsetHandlesCounterCarry fails again (as in #61).
+- Changed messages only: PBT-040 (GTID-mode variant: "stored rw.000001:
+  binlog magic"), PBT-022 (CollectorRewriteFlowIsAccepted: tagged GTID event
+  "invalid serializable_field_size"), PBT-058 (checkpoint_size 16K), PBT-004,
+  011, 074, 070 (other values).
 
 ## 6. Open questions
 
