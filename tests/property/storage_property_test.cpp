@@ -2513,6 +2513,72 @@ BOOST_AUTO_TEST_CASE(StrippedEncryptionRecordDoesNotTurnOffEncryption) {
       {.test_cases = 100U});
 }
 
+// D90: encryption switched on for a plain storage. A storage written
+// without encryption (position mode, 1 - 2 binlogs) is reopened with a
+// keyring and a storage.encryption section (any compatible KEK / data
+// cipher); the writer then resumes the last binlog (open_binlog of the same
+// name, as fetch / pull do in position mode) and appends 8 - 32 bytes.
+// Either the storage refuses (at start or when it writes), or the appended
+// data is not stored in plaintext: once encryption is configured, nothing
+// more is appended in clear (README: all binlog data files are encrypted).
+// Hrvoje's ticket 86 (PBS-162): the binlog open for append keeps its own,
+// empty encryption record, so everything up to the next rotation is stored
+// in plaintext while metadata.json says "generic". Position mode only:
+// since PBS-165 a GTID-mode start opens a new binlog, encrypted from its
+// first byte. (EncryptionCanBeEnabledButNeedsTheKek checks new binlogs.)
+BOOST_AUTO_TEST_CASE(EnabledEncryptionAppendsNoPlaintextToOpenBinlog) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        const temporary_directory directory;
+        storage_model expected;
+        storage_settings plain{};
+        plain.gtid_mode = false;
+        expected.settings = plain;
+        populate_more(*make_config(directory, plain), expected, tc,
+                      tc.draw("files", gs::integers<std::size_t>(
+                                           {.min_value = 1U, .max_value = 2U})));
+        auto encryption{draw_encryption(tc, true)};
+        encryption.gtid_mode = false;
+        const auto config{make_config(directory, encryption)};
+        const auto name{expected.files.back().name};
+        const auto old_size{read_file(vault_path(directory, name.str())).size()};
+        const auto data{tc.draw("appended", gs::binary({.min_size = 8U, .max_size = 32U}))};
+        const auto &kek{*std::ranges::find_if(encryption.keyring,
+                                              [](const keyring_key &key) { return key.id == "kek"; })};
+        pbt::note(tc, "plain storage, " + name.str() + " (" + std::to_string(old_size) +
+                          " bytes) open for append; encryption switched on (KEK " + kek.cipher +
+                          ", data " + encryption.data_cipher + "); the writer resumes it and appends " +
+                          std::to_string(data.size()) + " bytes");
+        std::string error;
+        try {
+          auto storage{make_storage(*config)};
+          std::ignore = storage->open_binlog(name);
+          storage->write_event(cspan(data), true, {}, util::ctime_timestamp{9},
+                               expected.files.back().last_sequence_number + 1U);
+          storage->close_binlog();
+        } catch (const std::exception &exception) {
+          error = exception.what();
+        }
+        if (!error.empty()) {
+          pbt::note(tc, "refused: " + error);
+          return;
+        }
+        const auto file{read_file(vault_path(directory, name.str()))};
+        if (file.size() < old_size + data.size()) {
+          pbt::note(tc, name.str() + " did not grow (" + std::to_string(file.size()) +
+                            " bytes): the data went elsewhere");
+          return;
+        }
+        const bytes stored(file.begin() + static_cast<std::ptrdiff_t>(old_size),
+                           file.begin() + static_cast<std::ptrdiff_t>(old_size + data.size()));
+        pbt::require(stored != data,
+                     "with encryption switched on for a plain storage, the storage appended " +
+                         std::to_string(data.size()) + " bytes in plaintext to the open binlog " +
+                         name.str() + " without an error");
+      },
+      {.test_cases = 100U});
+}
+
 // ===========================================================================
 // D82 / D83: keyring validation (upstream PBS-160, Hrvoje's ticket 52)
 // ===========================================================================
