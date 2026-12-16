@@ -279,7 +279,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D88 | `mysql_property_test::FailedFirstStartDoesNotLockReplicationModeMySQL`: an empty storage, 1 - 5 operations on the source; the first start fails before storing anything - GTID (rewrite) mode against a gtid_mode OFF source (fetch or pull) or nothing listening on the source port (fetch), either direction gtid -> position or position -> gtid; the storage holds no binlog (premise); fetch with the corrected configuration (the other mode, the real port) succeeds and the storage then matches the source (Hrvoje's ticket 110, PBS-60) | ✅ (confirms PBT-100 in #61) |
 | D89 | `mysql_property_test::LoweredTransactionLengthLeavesNoDanglingTransactionMySQL`: the attack of D55 (a lowered `transaction_length`, CRC32 fixed, through the cut proxy; fetch or pull with checkpoint_size 1) in GTID (rewrite) mode; the stub itself is only noted; then one more transaction and fetch without the proxy: when it reports success, no stored binlog ends inside a transaction (GTID event without an XID / COMMIT / DDL in the same file), which mysqlbinlog \| mysql and replicas roll back without an error; then the storage matches the server (Hrvoje's ticket 82 update of 2026-12-07, PBS-148, worse since PBS-165) | ✅ (PBT-080) |
 | D9 | `PurgeOnServerMySQL`: `PURGE BINARY LOGS TO` before / after the storage got the binlogs; fetch succeeds exactly when the server still has what the storage needs (position: its newest binlog; GTID: gtid_purged covered; empty storage), else exits 1 leaving the storage unchanged | ✅ |
-| D90 | `storage_property_test::EnabledEncryptionAppendsNoPlaintextToOpenBinlog`: a plain storage (position mode) with 1 - 2 binlogs, reopened with a keyring and `storage.encryption` (any compatible KEK / data cipher); the writer resumes the last binlog and appends 8 - 32 bytes: refused, or not stored in plaintext (Hrvoje's ticket 86, PBS-162, Medium; position mode only since PBS-165) | ✅ (PBT-101) |
+| D90 | `storage_property_test::EnabledEncryptionAppendsNoPlaintextToOpenBinlog`: a plain storage (position mode) with 1 - 2 binlogs, reopened with a keyring and `storage.encryption` (any compatible KEK / data cipher); the writer resumes the last binlog and appends 8 - 32 bytes: refused, or not stored in plaintext (Hrvoje's ticket 86, PBS-162, Medium; position mode only since PBS-165) | ✅ (confirms PBT-101 in #63) |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
 whose PREVIOUS_GTIDS is a subset of the client's set, so binlogs without
@@ -1339,6 +1339,24 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
   update of 2026-12-08 limits the ticket to position mode). Expected to
   fail: PBT-101 (medium, new row), first run pending.
 - Hrvoje's page: still 114 tickets, no new ones.
+
+### Jenkins run #63 (asan_gcc14-ubsan, PS 8.4.13-13, d740c08 on upstream 488d41c)
+
+- 277 properties: 181 passed, 96 failed, all known (high 21, medium 36,
+  low 39); 0 new, 0 regressions. The only change in the failure list is
+  D90 (first run).
+- D90 `EnabledEncryptionAppendsNoPlaintextToOpenBinlog` confirms PBT-101
+  (medium, Hrvoje's ticket 86 / PBS-162) on its first test case: a plain
+  storage, binlog.000001 (5 bytes) open for append, encryption switched on
+  (KEK AES-128-ECB, data AES-128-CTR); the writer resumed it and appended
+  8 bytes in plaintext without an error.
+- Possibly fixed, kept open (same set as #62): PBT-069, PBT-035, PBT-050,
+  PBT-076 (D81 still fails), PBT-020 (replica row). PBT-011 fails again.
+- Changed messages only: PBT-022 (CollectorRewriteFlowIsAccepted back to
+  "extra bytes in the gtid_log event body"), PBT-058 (checkpoint_size 1,
+  5.27 MB uploaded for 282 KB), PBT-060 (16.8 MB event), PBT-031
+  ("Timestamp is too old" answered with success), PBT-037 (beyond the end),
+  PBT-075 (binlog.000002), PBT-004, 011, 070, 074, 080, 089.
 
 ## 6. Open questions
 
