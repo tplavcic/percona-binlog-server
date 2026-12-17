@@ -12227,3 +12227,137 @@ BOOST_AUTO_TEST_CASE(FailedFirstStartDoesNotLockReplicationModeMySQL) {
       },
       {.test_cases = 12U, .slow = true});
 }
+
+// ---------------------------------------------------------------------------
+// D91: commands of a logged-in client and the size of pull's log (Hrvoje's
+// ticket 93)
+// ---------------------------------------------------------------------------
+namespace {
+
+struct listener_command_outcome {
+  std::string login_error;
+  std::size_t answered{0U};
+  std::string first_error;
+};
+
+// logs in to the listener as its replication user and sends the commands on
+// one session: "ping" is COM_PING, anything else a COM_QUERY statement; stops
+// at the first command that is not answered
+listener_command_outcome send_commands_to_listener(const std::vector<std::string> &commands) {
+  listener_command_outcome outcome;
+  MYSQL *handle{::mysql_init(nullptr)};
+  if (handle == nullptr) {
+    throw std::runtime_error{"mysql_init failed"};
+  }
+  const unsigned timeout{10U};
+  ::mysql_options(handle, MYSQL_OPT_CONNECT_TIMEOUT, &timeout);
+  ::mysql_options(handle, MYSQL_OPT_READ_TIMEOUT, &timeout);
+  const bool get_public_key{true};
+  ::mysql_options(handle, MYSQL_OPT_GET_SERVER_PUBLIC_KEY, &get_public_key);
+  ::mysql_options(handle, MYSQL_DEFAULT_AUTH, "caching_sha2_password");
+  if (::mysql_real_connect(handle, "127.0.0.1", "replica", "replica-password", nullptr,
+                           listener_port(), nullptr, 0) == nullptr) {
+    outcome.login_error = ::mysql_error(handle);
+  } else {
+    for (const auto &command : commands) {
+      int status{0};
+      if (command == "ping") {
+        status = ::mysql_ping(handle);
+      } else {
+        status = ::mysql_real_query(handle, command.data(), command.size());
+        if (status == 0) {
+          if (MYSQL_RES *result{::mysql_store_result(handle)}; result != nullptr) {
+            ::mysql_free_result(result);
+          }
+        }
+      }
+      if (status != 0) {
+        outcome.first_error = command + ": " + std::to_string(::mysql_errno(handle)) + " " +
+                              ::mysql_error(handle);
+        break;
+      }
+      ++outcome.answered;
+    }
+  }
+  ::mysql_close(handle);
+  return outcome;
+}
+
+std::size_t count_lines(const std::string &text) {
+  return static_cast<std::size_t>(std::count(text.begin(), text.end(), '\n'));
+}
+
+} // namespace
+
+// A client logged in to the listener with the replication account sends 200
+// - 1000 commands on one session - COM_PING or SELECT @@GLOBAL.SERVER_ID, as
+// a monitoring probe or a replica's keepalive would - at the default info
+// log level. pull's log must not grow with the number of commands: at most
+// 32 + commands / 10 new lines (the session's connect / login / disconnect
+// lines and a summary or rate-limited line per ten commands fit; one line
+// per command does not). Hrvoje's ticket 93: every query or ping writes two
+// info lines (print_client_command() "parsed ... client command" and
+// print_generic() "generated ... packet"), without a limit - one connection
+// grows the log by about 0.5 MB/s.
+BOOST_AUTO_TEST_CASE(ClientCommandsDoNotFloodListenerLogMySQL) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        server_session server;
+        start_case(tc, server);
+        const auto options{draw_options(tc)};
+        pbt::note(tc, "binlog_server: " + describe(options));
+        const auto storage{make_storage(options)};
+        apply_all(tc, server.sql, {operation{.kind = op_kind::insert_rows, .count = 1}});
+        fetch(tc, *storage);
+        pull_process pull{tc, *storage};
+        pull.wait_until_listening();
+        wait_ms(500U);
+
+        const auto count{tc.draw("commands", gs::integers<std::size_t>(
+                                                 {.min_value = 200U, .max_value = 1000U}))};
+        const auto mix{tc.draw("mix", gs::sampled_from<std::string>(
+                                          {"ping", "SELECT @@GLOBAL.SERVER_ID", "alternating"}))};
+        std::vector<std::string> commands;
+        commands.reserve(count);
+        for (std::size_t i{0U}; i < count; ++i) {
+          if (mix == "alternating") {
+            commands.emplace_back(i % 2U == 0U ? "ping" : "SELECT @@GLOBAL.SERVER_ID");
+          } else {
+            commands.push_back(mix);
+          }
+        }
+        const auto before{read_file_if_exists(storage->log())};
+        const auto started{std::chrono::steady_clock::now()};
+        const auto outcome{send_commands_to_listener(commands)};
+        const auto elapsed_ms{std::chrono::duration_cast<std::chrono::milliseconds>(
+                                  std::chrono::steady_clock::now() - started)
+                                  .count()};
+        wait_ms(500U);
+        pull.require_running();
+        const auto after{read_file_if_exists(storage->log())};
+        pull.stop();
+
+        pbt::require(outcome.login_error.empty(),
+                     "login to the listener failed: " + outcome.login_error);
+        pbt::require(outcome.first_error.empty(),
+                     "the listener did not answer command " +
+                         std::to_string(outcome.answered + 1U) + ": " + outcome.first_error);
+        pbt::require(after.size() >= before.size() && after.starts_with(before),
+                     "pull's log was rewritten or truncated while the client ran");
+        const auto added{after.substr(before.size())};
+        const auto added_lines{count_lines(added)};
+        pbt::note(tc, std::to_string(count) + " commands (" + mix + ") in " +
+                          std::to_string(elapsed_ms) + " ms: the log grew by " +
+                          std::to_string(added_lines) + " lines, " +
+                          std::to_string(added.size()) + " bytes; first new lines:\n" +
+                          added.substr(0U, 600U));
+        const std::size_t allowed{32U + count / 10U};
+        pbt::require(added_lines <= allowed,
+                     "pull's log grew by " + std::to_string(added_lines) + " lines (" +
+                         std::to_string(added.size()) + " bytes) for " + std::to_string(count) +
+                         " commands of one logged-in client (" + mix + "); at most " +
+                         std::to_string(allowed) +
+                         " expected - the info log grows with every client command");
+      },
+      {.test_cases = 10U, .slow = true});
+}

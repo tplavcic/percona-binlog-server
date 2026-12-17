@@ -280,6 +280,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D89 | `mysql_property_test::LoweredTransactionLengthLeavesNoDanglingTransactionMySQL`: the attack of D55 (a lowered `transaction_length`, CRC32 fixed, through the cut proxy; fetch or pull with checkpoint_size 1) in GTID (rewrite) mode; the stub itself is only noted; then one more transaction and fetch without the proxy: when it reports success, no stored binlog ends inside a transaction (GTID event without an XID / COMMIT / DDL in the same file), which mysqlbinlog \| mysql and replicas roll back without an error; then the storage matches the server (Hrvoje's ticket 82 update of 2026-12-07, PBS-148, worse since PBS-165) | ✅ (PBT-080) |
 | D9 | `PurgeOnServerMySQL`: `PURGE BINARY LOGS TO` before / after the storage got the binlogs; fetch succeeds exactly when the server still has what the storage needs (position: its newest binlog; GTID: gtid_purged covered; empty storage), else exits 1 leaving the storage unchanged | ✅ |
 | D90 | `storage_property_test::EnabledEncryptionAppendsNoPlaintextToOpenBinlog`: a plain storage (position mode) with 1 - 2 binlogs, reopened with a keyring and `storage.encryption` (any compatible KEK / data cipher); the writer resumes the last binlog and appends 8 - 32 bytes: refused, or not stored in plaintext (Hrvoje's ticket 86, PBS-162, Medium; position mode only since PBS-165) | ✅ (confirms PBT-101 in #63) |
+| D91 | `mysql_property_test::ClientCommandsDoNotFloodListenerLogMySQL`: one logged-in listener client sends 200 - 1000 commands on one session (COM_PING, SELECT @@GLOBAL.SERVER_ID, or both alternating) at the default info log level: every command is answered, pull keeps running, and its log grows by at most 32 + commands / 10 lines (Hrvoje's ticket 93, Medium: two info lines per command, no limit) | ✅ (PBT-102, first run pending) |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
 whose PREVIOUS_GTIDS is a subset of the client's set, so binlogs without
@@ -1357,6 +1358,19 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
   5.27 MB uploaded for 282 KB), PBT-060 (16.8 MB event), PBT-031
   ("Timestamp is too old" answered with success), PBT-037 (beyond the end),
   PBT-075 (binlog.000002), PBT-004, 011, 070, 074, 080, 089.
+
+### Daily cycle 2026-12-17 (pbt-auto/2026-12-17)
+
+- Upstream: no change (percona/main still 6924845). No daily_sync.json
+  (launchd still not installed); fetched by hand. pbt-init-tomislav on
+  origin is 946adad (includes the Jenkins #63 triage); the branch starts there.
+- Added D91 (ticket watch candidate list, effort S): Hrvoje's ticket 93
+  (Medium) - every COM_PING / COM_QUERY of a logged-in listener client
+  writes two info lines (print_client_command + print_generic), with no
+  limit. Oracle: the log grows by at most 32 + commands / 10 lines for
+  200 - 1000 commands. Expected to fail: PBT-102 (medium, new row), first
+  run pending.
+- Hrvoje's page: still 114 tickets, no new ones.
 
 ## 6. Open questions
 
