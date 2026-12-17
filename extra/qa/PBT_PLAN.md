@@ -280,7 +280,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D89 | `mysql_property_test::LoweredTransactionLengthLeavesNoDanglingTransactionMySQL`: the attack of D55 (a lowered `transaction_length`, CRC32 fixed, through the cut proxy; fetch or pull with checkpoint_size 1) in GTID (rewrite) mode; the stub itself is only noted; then one more transaction and fetch without the proxy: when it reports success, no stored binlog ends inside a transaction (GTID event without an XID / COMMIT / DDL in the same file), which mysqlbinlog \| mysql and replicas roll back without an error; then the storage matches the server (Hrvoje's ticket 82 update of 2026-12-07, PBS-148, worse since PBS-165) | ✅ (PBT-080) |
 | D9 | `PurgeOnServerMySQL`: `PURGE BINARY LOGS TO` before / after the storage got the binlogs; fetch succeeds exactly when the server still has what the storage needs (position: its newest binlog; GTID: gtid_purged covered; empty storage), else exits 1 leaving the storage unchanged | ✅ |
 | D90 | `storage_property_test::EnabledEncryptionAppendsNoPlaintextToOpenBinlog`: a plain storage (position mode) with 1 - 2 binlogs, reopened with a keyring and `storage.encryption` (any compatible KEK / data cipher); the writer resumes the last binlog and appends 8 - 32 bytes: refused, or not stored in plaintext (Hrvoje's ticket 86, PBS-162, Medium; position mode only since PBS-165) | ✅ (confirms PBT-101 in #63) |
-| D91 | `mysql_property_test::ClientCommandsDoNotFloodListenerLogMySQL`: one logged-in listener client sends 200 - 1000 commands on one session (COM_PING, SELECT @@GLOBAL.SERVER_ID, or both alternating) at the default info log level: every command is answered, pull keeps running, and its log grows by at most 32 + commands / 10 lines (Hrvoje's ticket 93, Medium: two info lines per command, no limit) | ✅ (PBT-102, first run pending) |
+| D91 | `mysql_property_test::ClientCommandsDoNotFloodListenerLogMySQL`: one logged-in listener client sends 200 - 1000 commands on one session (COM_PING, SELECT @@GLOBAL.SERVER_ID, or both alternating) at the default info log level: every command is answered, pull keeps running, and its log grows by at most 32 + commands / 10 lines (Hrvoje's ticket 93, Medium: two info lines per command, no limit) | ✅ (confirms PBT-102 in #64) |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
 whose PREVIOUS_GTIDS is a subset of the client's set, so binlogs without
@@ -1371,6 +1371,23 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
   200 - 1000 commands. Expected to fail: PBT-102 (medium, new row), first
   run pending.
 - Hrvoje's page: still 114 tickets, no new ones.
+
+### Jenkins run #64 (asan_gcc14-ubsan, PS 8.4.13-13, 45122b9 on upstream 488d41c)
+
+- 278 properties: 181 passed, 97 failed, all known (high 21, medium 37,
+  low 39); 0 new, 0 regressions. The only change in the failure list is
+  D91 (first run).
+- D91 `ClientCommandsDoNotFloodListenerLogMySQL` confirms PBT-102 (medium,
+  Hrvoje's ticket 93) on its first test case: 200 COM_PING on one logged-in
+  session in about 100 ms grew pull's log by 412 lines (41,327 bytes): two
+  info lines per command, about 0.4 MB/s from one client.
+- Possibly fixed, kept open (same set as #62 / #63): PBT-069, PBT-035,
+  PBT-050, PBT-076 (D81 still fails), PBT-020 (replica row). PBT-011 fails
+  again.
+- Changed messages only: PBT-022 (CollectorRewriteFlowIsAccepted: tagged GTID
+  "invalid serializable_field_size"), PBT-058 (checkpoint_size 64K, 3.6 MB
+  uploaded for 700 KB), PBT-060 (20 MB event), PBT-075 (binlog.000003),
+  PBT-037 (inside an event), PBT-004, 011, 070, 074, 080, 081, 087, 089.
 
 ## 6. Open questions
 
