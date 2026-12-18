@@ -281,6 +281,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D9 | `PurgeOnServerMySQL`: `PURGE BINARY LOGS TO` before / after the storage got the binlogs; fetch succeeds exactly when the server still has what the storage needs (position: its newest binlog; GTID: gtid_purged covered; empty storage), else exits 1 leaving the storage unchanged | ✅ |
 | D90 | `storage_property_test::EnabledEncryptionAppendsNoPlaintextToOpenBinlog`: a plain storage (position mode) with 1 - 2 binlogs, reopened with a keyring and `storage.encryption` (any compatible KEK / data cipher); the writer resumes the last binlog and appends 8 - 32 bytes: refused, or not stored in plaintext (Hrvoje's ticket 86, PBS-162, Medium; position mode only since PBS-165) | ✅ (confirms PBT-101 in #63) |
 | D91 | `mysql_property_test::ClientCommandsDoNotFloodListenerLogMySQL`: one logged-in listener client sends 200 - 1000 commands on one session (COM_PING, SELECT @@GLOBAL.SERVER_ID, or both alternating) at the default info log level: every command is answered, pull keeps running, and its log grows by at most 32 + commands / 10 lines (Hrvoje's ticket 93, Medium: two info lines per command, no limit) | ✅ (confirms PBT-102 in #64) |
+| D92 | `mysql_property_test::QueriesKeepPlainStorageUntilEncryptedFetchMySQL`: a plain storage (file or S3, position or GTID mode) queried by 1 - 3 of `list` / `search_by_timestamp` / `search_by_gtid_set` with a keyring and `storage.encryption` added to the configuration stays byte-identical; the next fetch with that configuration (after 1 - 2 transactions, with or without FLUSH BINARY LOGS) succeeds, records "generic" in `metadata.json`, gives every binlog it created encryption envelopes, loses no stored binlog, and a list afterwards changes nothing (upstream PBS-100 / f057bdb on the 0.5 branch, Hrvoje's ticket 28) | expected to fail on main (PBT-059), first run pending |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
 whose PREVIOUS_GTIDS is a subset of the client's set, so binlogs without
@@ -1388,6 +1389,24 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
   "invalid serializable_field_size"), PBT-058 (checkpoint_size 64K, 3.6 MB
   uploaded for 700 KB), PBT-060 (20 MB event), PBT-075 (binlog.000003),
   PBT-037 (inside an event), PBT-004, 011, 070, 074, 080, 081, 087, 089.
+
+### Daily cycle 2026-12-18 (pbt-auto/2026-12-18)
+
+- Upstream main: no change (percona/main still 6924845). No daily_sync.json
+  (launchd still not installed); fetched by hand. pbt-init-tomislav on
+  origin is d9b6320 (includes the Jenkins #64 triage); the branch starts there.
+- Upstream release branch 0.5 (6924845 + 3 commits, not on main):
+  a2e27b2 "Updated URLs after GitHub repository move" (README / packaging:
+  the repository is now github.com/percona/percona-binlog-server; nothing in
+  tests/property or extra/qa refers to the old URL) and f057bdb "PBS-100 bug:
+  Query operations rewrite metadata.json when the configuration adds
+  encryption" (storage_core.cpp: no metadata save in querying_only mode) -
+  the fix of PBT-059 / Hrvoje's ticket 28, guarded by D32 once it reaches
+  main.
+- Added D92 `QueriesKeepPlainStorageUntilEncryptedFetchMySQL`: the PBS-100
+  scenario end to end (D32 draws "encryption added" in about a quarter of
+  its cases and does not check the next fetch). Expected to fail on main:
+  PBT-059 (low, existing issue, new known_bugs row), first run pending.
 
 ## 6. Open questions
 

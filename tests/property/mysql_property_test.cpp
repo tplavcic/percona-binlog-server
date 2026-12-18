@@ -8298,6 +8298,149 @@ BOOST_AUTO_TEST_CASE(ReadOnlyCommandsLeaveStorageUnchangedMySQL) {
       {.test_cases = 30U, .slow = true});
 }
 
+// D92: upstream PBS-100 (Hrvoje's ticket 28; on the 0.5 branch since
+// f057bdb, not yet on main). A storage written without encryption (file or
+// S3, position or GTID mode) is queried by 1 - 3 of list /
+// search_by_timestamp / search_by_gtid_set with the same configuration plus
+// a keyring and a storage.encryption section: every object stays
+// byte-identical (querying_only mode never changes the storage, the format
+// recorded in metadata.json is kept). The next fetch with that configuration
+// (after 1 - 2 more transactions, with or without FLUSH BINARY LOGS on the
+// source) succeeds and records the encryption format ("generic") in
+// metadata.json; every binlog it created carries encryption envelopes in its
+// <binlog>.json; no binlog stored before is lost; a list with the
+// encryption configuration then leaves the storage unchanged. (The plaintext
+// tail appended to the binlog open for append in position mode is PBT-101,
+// D90: not checked here.)
+BOOST_AUTO_TEST_CASE(QueriesKeepPlainStorageUntilEncryptedFetchMySQL) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        server_session server;
+        start_case(tc, server);
+        auto options{draw_options(tc)};
+        options.encryption.reset();
+        options.s3 = s3_available() && tc.draw("s3", gs::booleans());
+        pbt::note(tc, "binlog_server (no encryption): " + describe(options) +
+                          (options.s3 ? ", S3 storage" : ""));
+        const auto storage{make_storage(options)};
+        pbt::note(tc, "workload:");
+        auto workload{draw_workload(tc, server.info, 4U)};
+        workload.push_back(operation{.kind = op_kind::insert_rows, .count = 1});
+        apply_all(tc, server.sql, workload);
+        fetch(tc, *storage);
+        std::set<std::string> stored_before;
+        const auto first_listing{list(tc, *storage)};
+        for (const auto &item : first_listing.at("result").as_array()) {
+          stored_before.emplace(item.at("name").as_string());
+        }
+
+        // the writer's configuration plus a keyring and storage.encryption
+        auto encrypted_options{options};
+        encrypted_options.s3 = false;
+        encrypted_options.encryption = pbs_options::encryption_options{
+            tc.draw("kek_cipher",
+                    gs::sampled_from<std::string>({"AES-256-GCM", "AES-128-ECB"})),
+            "", tc.draw("data_cipher",
+                        gs::sampled_from<std::string>({"AES-128-CTR", "AES-256-CTR"}))};
+        encrypted_options.encryption->kek_hex = std::string(
+            encrypted_options.encryption->kek_cipher.find("-128-") != std::string::npos
+                ? 32U
+                : 64U,
+            'd');
+        const auto other{make_storage(encrypted_options)};  // owns the keyring file
+        auto config{json::parse(read_file(storage->config_path)).as_object()};
+        const auto other_config{json::parse(read_file(other->config_path)).as_object()};
+        config["keyring"] = other_config.at("keyring");
+        config["storage"].as_object()["encryption"] =
+            other_config.at("storage").as_object().at("encryption");
+        const auto encrypted_config{
+            (storage->directory.path() / "encrypted-config.json").string()};
+        std::ofstream{encrypted_config} << json::serialize(config);
+        pbt::note(tc, "encryption added to the configuration: KEK " +
+                          encrypted_options.encryption->kek_cipher + ", data " +
+                          encrypted_options.encryption->data_cipher);
+
+        const auto before{storage_snapshot(*storage)};
+        const auto count{tc.draw("commands", gs::integers<std::size_t>({.min_value = 1U,
+                                                                        .max_value = 3U}))};
+        for (std::size_t i{0U}; i < count; ++i) {
+          const auto command{tc.draw("command", gs::sampled_from<std::string>(
+                                                    {"list", "search_by_timestamp",
+                                                     "search_by_gtid_set"}))};
+          std::vector<std::string> arguments{command, encrypted_config};
+          if (command == "search_by_timestamp") {
+            arguments.emplace_back("2099-01-01T00:00:00");
+          } else if (command == "search_by_gtid_set") {
+            arguments.push_back(server_executed(server.sql).str());
+          }
+          const auto result{run(arguments)};
+          pbt::note(tc, command + ": " + result.describe() + ", " +
+                            result.output.substr(0U, 200U));
+          pbt::require(!result.signaled, command + " crashed (" + result.describe() + ")");
+        }
+        const auto queried{snapshot_difference(before, storage_snapshot(*storage))};
+        pbt::require(queried.empty(),
+                     "a query with encryption added to the configuration changed the "
+                     "plain storage: " +
+                         queried);
+
+        // the next fetch with the encryption configuration records the format
+        std::vector<operation> more;
+        if (tc.draw("flush_before_fetch", gs::booleans())) {
+          more.push_back(operation{.kind = op_kind::flush});
+        }
+        more.push_back(operation{
+            .kind = op_kind::insert_rows,
+            .count = tc.draw("rows", gs::integers<int>({.min_value = 1, .max_value = 2}))});
+        pbt::note(tc, "then on the source:");
+        apply_all(tc, server.sql, more);
+        const auto fetched{run({"fetch", encrypted_config})};
+        pbt::note(tc, "fetch with the encryption configuration: " + fetched.describe());
+        if (fetched.signaled || fetched.exit_code != 0) {
+          pbt::note(tc, "binlog_server log:" + log_tail(*storage));
+        }
+        pbt::require(!fetched.signaled && fetched.exit_code == 0,
+                     "fetch with encryption added to the configuration failed (" +
+                         fetched.describe() + ")");
+        const auto metadata{storage->stored("metadata.json")};
+        pbt::note(tc, "metadata.json: " + metadata);
+        pbt::require(metadata.find("generic") != std::string::npos,
+                     "the fetch with encryption configured did not record the encryption "
+                     "format in metadata.json");
+        const auto listed{run({"list", encrypted_config})};
+        pbt::require(!listed.signaled && listed.exit_code == 0,
+                     "list with the encryption configuration failed (" + listed.describe() +
+                         "): " + listed.output);
+        std::set<std::string> stored_after;
+        const auto second_listing{json::parse(listed.output)};
+        for (const auto &item : second_listing.as_object().at("result").as_array()) {
+          stored_after.emplace(item.at("name").as_string());
+        }
+        for (const auto &name : stored_before) {
+          pbt::require(stored_after.contains(name),
+                       "binlog " + name + " is no longer listed after the fetch with "
+                                          "encryption configured");
+        }
+        for (const auto &name : stored_after) {
+          if (stored_before.contains(name)) {
+            continue;
+          }
+          const auto binlog_metadata{storage->stored(name + ".json")};
+          pbt::require(binlog_metadata.find("file_key_envelope") != std::string::npos,
+                       "binlog " + name + ", created by the fetch with encryption "
+                                          "configured, has no encryption envelope in " +
+                           name + ".json: " + binlog_metadata.substr(0U, 200U));
+        }
+        const auto fetched_state{storage_snapshot(*storage)};
+        const auto relisted{run({"list", encrypted_config})};
+        pbt::require(!relisted.signaled, "list crashed (" + relisted.describe() + ")");
+        const auto after_list{snapshot_difference(fetched_state, storage_snapshot(*storage))};
+        pbt::require(after_list.empty(),
+                     "a list after the encrypted fetch changed the storage: " + after_list);
+      },
+      {.test_cases = 20U, .slow = true});
+}
+
 // ---------------------------------------------------------------------------
 // D33: events of 16 MB and more
 // ---------------------------------------------------------------------------
