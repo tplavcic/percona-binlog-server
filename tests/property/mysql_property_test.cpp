@@ -4905,8 +4905,13 @@ BOOST_AUTO_TEST_CASE(InterruptedPurgeIsRecoveredMySQL) {
           before = listed_names(tc, *storage);
         }
         pbt::require(before.size() >= 2U, "the workload left several stored binlogs");
-        const auto target_index{tc.draw(
-            "target", gs::integers<std::size_t>({.max_value = before.size() - 2U}))};
+        // the draw's range must not depend on the stored binlog count (it
+        // varies with the server's rotations): Hegel replays a saved example
+        // with the same choices and refuses a range that changed (Jenkins #65,
+        // "data generation is non-deterministic")
+        const auto target_index{
+            tc.draw("target", gs::integers<std::size_t>({.max_value = 15U})) %
+            (before.size() - 1U)};
         const auto &target{before[target_index]};
         const std::vector<std::string> after_commit(
             before.begin() + static_cast<std::ptrdiff_t>(target_index) + 1, before.end());

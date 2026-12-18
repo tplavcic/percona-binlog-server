@@ -281,7 +281,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D9 | `PurgeOnServerMySQL`: `PURGE BINARY LOGS TO` before / after the storage got the binlogs; fetch succeeds exactly when the server still has what the storage needs (position: its newest binlog; GTID: gtid_purged covered; empty storage), else exits 1 leaving the storage unchanged | ✅ |
 | D90 | `storage_property_test::EnabledEncryptionAppendsNoPlaintextToOpenBinlog`: a plain storage (position mode) with 1 - 2 binlogs, reopened with a keyring and `storage.encryption` (any compatible KEK / data cipher); the writer resumes the last binlog and appends 8 - 32 bytes: refused, or not stored in plaintext (Hrvoje's ticket 86, PBS-162, Medium; position mode only since PBS-165) | ✅ (confirms PBT-101 in #63) |
 | D91 | `mysql_property_test::ClientCommandsDoNotFloodListenerLogMySQL`: one logged-in listener client sends 200 - 1000 commands on one session (COM_PING, SELECT @@GLOBAL.SERVER_ID, or both alternating) at the default info log level: every command is answered, pull keeps running, and its log grows by at most 32 + commands / 10 lines (Hrvoje's ticket 93, Medium: two info lines per command, no limit) | ✅ (confirms PBT-102 in #64) |
-| D92 | `mysql_property_test::QueriesKeepPlainStorageUntilEncryptedFetchMySQL`: a plain storage (file or S3, position or GTID mode) queried by 1 - 3 of `list` / `search_by_timestamp` / `search_by_gtid_set` with a keyring and `storage.encryption` added to the configuration stays byte-identical; the next fetch with that configuration (after 1 - 2 transactions, with or without FLUSH BINARY LOGS) succeeds, records "generic" in `metadata.json`, gives every binlog it created encryption envelopes, loses no stored binlog, and a list afterwards changes nothing (upstream PBS-100 / f057bdb on the 0.5 branch, Hrvoje's ticket 28) | expected to fail on main (PBT-059), first run pending |
+| D92 | `mysql_property_test::QueriesKeepPlainStorageUntilEncryptedFetchMySQL`: a plain storage (file or S3, position or GTID mode) queried by 1 - 3 of `list` / `search_by_timestamp` / `search_by_gtid_set` with a keyring and `storage.encryption` added to the configuration stays byte-identical; the next fetch with that configuration (after 1 - 2 transactions, with or without FLUSH BINARY LOGS) succeeds, records "generic" in `metadata.json`, gives every binlog it created encryption envelopes, loses no stored binlog, and a list afterwards changes nothing (upstream PBS-100 / f057bdb on the 0.5 branch, Hrvoje's ticket 28) | ✅ (confirms PBT-059 in #65) |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
 whose PREVIOUS_GTIDS is a subset of the client's set, so binlogs without
@@ -1407,6 +1407,32 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
   scenario end to end (D32 draws "encryption added" in about a quarter of
   its cases and does not check the next fetch). Expected to fail on main:
   PBT-059 (low, existing issue, new known_bugs row), first run pending.
+
+### Jenkins run #65 (asan_gcc14-ubsan, PS 8.4.13-13, e45ee64 on upstream 488d41c)
+
+- 279 properties: 180 passed, 99 failed: 98 known (high 21, medium 37,
+  low 40), 1 new (a test premise, fixed), 0 regressions. Tests 08:16 - 12:03
+  UTC (3 h 47 min).
+- D92 `QueriesKeepPlainStorageUntilEncryptedFetchMySQL` confirms PBT-059
+  (low, Hrvoje's ticket 28 / PBS-100) on its first test case: position mode,
+  one inserted row, KEK AES-256-GCM / data AES-128-CTR added to the
+  configuration; one `list` rewrote metadata.json 31 -> 54 bytes. The fix
+  (f057bdb) is on the upstream 0.5 branch only; D32 and D92 should pass once
+  it reaches main.
+- New, test premise (fixed): `InterruptedPurgeIsRecoveredMySQL` - Hegel
+  stopped with "data generation is non-deterministic" (an integer draw's
+  range changed from 0..1 to 0..2 at the same position). The "target" draw
+  used `before.size() - 2` as its maximum, and the number of stored binlogs
+  depends on the server's rotations, so a replayed example from the Hegel
+  database (PBT_DATABASE) met a different range. Now a fixed range 0..15
+  taken modulo the number of candidate binlogs. No PBS bug.
+- Possibly fixed, kept open (same set as #62 - #64): PBT-069, PBT-035,
+  PBT-050, PBT-076 (D81 still fails), PBT-020 (replica row).
+- Changed messages only: PBT-031 (now the listed binlogs differ, not
+  "Timestamp is too old"), PBT-058 (checkpoint_size 1, 4.4 MB uploaded for
+  257 KB), PBT-060 (16.8 MB event), PBT-037 (beyond the end), PBT-028
+  (overflow of 86400000000 * 10^9), PBT-059 D32 (27 -> 50 bytes), PBT-011,
+  070, 074, 080, 081, 089.
 
 ## 6. Open questions
 
