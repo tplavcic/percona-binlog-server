@@ -282,6 +282,8 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D90 | `storage_property_test::EnabledEncryptionAppendsNoPlaintextToOpenBinlog`: a plain storage (position mode) with 1 - 2 binlogs, reopened with a keyring and `storage.encryption` (any compatible KEK / data cipher); the writer resumes the last binlog and appends 8 - 32 bytes: refused, or not stored in plaintext (Hrvoje's ticket 86, PBS-162, Medium; position mode only since PBS-165) | ✅ (confirms PBT-101 in #63) |
 | D91 | `mysql_property_test::ClientCommandsDoNotFloodListenerLogMySQL`: one logged-in listener client sends 200 - 1000 commands on one session (COM_PING, SELECT @@GLOBAL.SERVER_ID, or both alternating) at the default info log level: every command is answered, pull keeps running, and its log grows by at most 32 + commands / 10 lines (Hrvoje's ticket 93, Medium: two info lines per command, no limit) | ✅ (confirms PBT-102 in #64) |
 | D92 | `mysql_property_test::QueriesKeepPlainStorageUntilEncryptedFetchMySQL`: a plain storage (file or S3, position or GTID mode) queried by 1 - 3 of `list` / `search_by_timestamp` / `search_by_gtid_set` with a keyring and `storage.encryption` added to the configuration stays byte-identical; the next fetch with that configuration (after 1 - 2 transactions, with or without FLUSH BINARY LOGS) succeeds, records "generic" in `metadata.json`, gives every binlog it created encryption envelopes, loses no stored binlog, and a list afterwards changes nothing (upstream PBS-100 / f057bdb on the 0.5 branch, Hrvoje's ticket 28) | ✅ (confirms PBT-059 in #65) |
+| D93 | `config_property_test::TelemetrySettingsFollowReadme`: a valid configuration with a `telemetry` section holding any of `enabled`, `path` and the three intervals (`grace_interval`, `scrape_interval`, `history_keep_interval`; values with or without an s / m / h / d suffix, around both bounds, zero, up to the 64-bit limit): the path reads back as written or /usr/local/percona/telemetry/pbs, every interval as its default (5m / 1d / 7d) or clamped into its permitted range (20s .. 2d / 10s .. 7d / 1m .. 7d); a malformed interval (`5x`, `-1`, `1.5h`, `s`, `10 m`, empty, `1ms`, `5M`) or a numeric path is rejected on load (upstream 0.5 README 60764ed / #252; the telemetry_config code is on main) | first run pending |
+| D94 | `cli_property_test::PurgeOfEmptyStorageIsRefused`: an initialized empty storage (position or GTID mode); `purge_binlogs binlog.N` (N 1 - 60) gives status error with "cannot purge: binlog storage is empty" and a failure exit code; `list` afterwards still gives an empty result (upstream 0.5 README 60764ed / #252; the check is on main in storage_core::purge_binlogs()) | first run pending |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
 whose PREVIOUS_GTIDS is a subset of the client's set, so binlogs without
@@ -1433,6 +1435,40 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
   257 KB), PBT-060 (16.8 MB event), PBT-037 (beyond the end), PBT-028
   (overflow of 86400000000 * 10^9), PBT-059 D32 (27 -> 50 bytes), PBT-011,
   070, 074, 080, 081, 089.
+
+### Daily cycle 2026-12-21 (pbt-auto/2026-12-21)
+
+- No .qa-results/daily_sync.json (launchd still not installed); fetched by
+  hand: percona/main unchanged (6924845), already behind
+  pbt-init-tomislav's tests (3cd2e22) only by the 0.5.0 version bump.
+- Upstream branch 0.5 gained two README-only commits (no code):
+  a8ff196 "PBS-192 fix: Fix readme for encryption cipher" (ARIA, not AREA;
+  other algorithms "can be supported") and 60764ed "Fixed README.md
+  discrepancies and typos". The second documents behaviour that main's code
+  already has: the telemetry keys `path`, `grace_interval`,
+  `scrape_interval`, `history_keep_interval` with defaults, permitted
+  ranges and clamping; `replication_source.port` / `read_timeout` /
+  `write_timeout` must be greater than 0 (already in
+  InvalidConfigurationIsRejected); an empty `auth_rsa_private_key` is
+  refused without secure transport (already covered); `replication_source`
+  is mandatory in every mode (covered: missing required key); the purge
+  reason "cannot purge: binlog storage is empty"; `uptime` in telemetry
+  reports is a JSON string; and it drops "lowercase" from the
+  `replication_source.server_uuid` rule.
+- The server_uuid change resolves PBT-036 (PBS-199) as documentation:
+  upper-case hex digits become acceptable. main's README still says
+  "lowercase", so `UpperCaseServerUuidIsRejected` stays as it is; when
+  60764ed reaches main, replace it with "upper-case is accepted and read
+  back unchanged" and close PBT-036 as fixed by documentation.
+- Added D93 `TelemetrySettingsFollowReadme` (no property read the telemetry
+  path or intervals) and D94 `PurgeOfEmptyStorageIsRefused`
+  (PurgeBinlogsFollowsReadme assumes a non-empty storage). Both are new
+  properties, so no stored Hegel example replays against changed draws.
+  Expected to pass.
+- Not added: a telemetry report property (pull with a short grace interval,
+  report JSON has db_instance_id = the instance_id file, pillar_version and
+  `uptime` as a string of digits) - effort M, at least 20 s per case; a
+  candidate for a later day.
 
 ## 6. Open questions
 

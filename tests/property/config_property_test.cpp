@@ -28,6 +28,8 @@
 //  - a misspelled key is not silently ignored;
 //  - storage_config::get_masked_uri(), used when the configuration is
 //    logged, never contains the S3 secret access key;
+//  - the telemetry path and intervals read back as the README describes
+//    (defaults, clamping into the permitted ranges);
 //  - the instance identifier kept in instance.local_settings_path is stable
 //    across loads, and a missing or malformed instance_id file is
 //    regenerated.
@@ -39,6 +41,7 @@
 #define BOOST_TEST_MODULE ConfigPropertyTests
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
@@ -47,7 +50,9 @@
 #include <filesystem>
 #include <fstream>
 #include <latch>
+#include <limits>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -855,6 +860,170 @@ BOOST_AUTO_TEST_CASE(UpperCaseServerUuidIsRejected) {
             "server_uuid with upper-case hex digits must be rejected");
       },
       {.test_cases = 100U});
+}
+
+namespace {
+
+// README <telemetry> (upstream 0.5 README 60764ed / #252, describing the
+// telemetry_config already on main): optional interval keys, their defaults
+// and permitted ranges.
+struct telemetry_interval {
+  std::string_view key;
+  std::uint64_t default_seconds;
+  std::uint64_t min_seconds;
+  std::uint64_t max_seconds;
+};
+
+constexpr std::array<telemetry_interval, 3> telemetry_intervals{{
+    {.key = "grace_interval",
+     .default_seconds = 300U,
+     .min_seconds = 20U,
+     .max_seconds = 2U * 86400U},
+    {.key = "scrape_interval",
+     .default_seconds = 86400U,
+     .min_seconds = 10U,
+     .max_seconds = 7U * 86400U},
+    {.key = "history_keep_interval",
+     .default_seconds = 7U * 86400U,
+     .min_seconds = 60U,
+     .max_seconds = 7U * 86400U}}};
+
+std::uint64_t time_unit_multiplier(const std::string &unit) {
+  if (unit == "m") {
+    return 60U;
+  }
+  if (unit == "h") {
+    return 3600U;
+  }
+  if (unit == "d") {
+    return 86400U;
+  }
+  return 1U;
+}
+
+// a well-formed interval value (an integer and an optional suffix
+// s / m / h / d, representable in 64 bits) and the seconds it means
+std::pair<std::string, std::uint64_t>
+draw_interval_value(hegel::TestCase &tc, const telemetry_interval &interval) {
+  const auto unit{tc.draw(
+      "unit", gs::sampled_from<std::string>({"", "s", "m", "h", "d"}))};
+  const auto multiplier{time_unit_multiplier(unit)};
+  const auto limit{std::numeric_limits<std::uint64_t>::max() / multiplier};
+  // around both bounds, zero, one and the largest representable value
+  std::vector<std::uint64_t> interesting{0U, 1U, limit};
+  for (const auto bound : {interval.min_seconds, interval.max_seconds}) {
+    const auto base{bound / multiplier};
+    if (base > 0U) {
+      interesting.push_back(base - 1U);
+    }
+    interesting.push_back(base);
+    interesting.push_back(base + 1U);
+  }
+  std::uint64_t base{};
+  switch (tc.draw("value_kind", gs::integers<int>({.min_value = 0, .max_value = 2}))) {
+  case 0:
+    base = tc.draw("value", gs::sampled_from(interesting));
+    break;
+  case 1:
+    base = tc.draw("value", gs::integers<std::uint64_t>({.max_value = 1000000U}));
+    break;
+  default:
+    base = tc.draw("value", gs::integers<std::uint64_t>({.max_value = limit}));
+    break;
+  }
+  return {std::to_string(base) + unit, base * multiplier};
+}
+
+} // namespace
+
+// README <telemetry> (upstream 0.5 README 60764ed / #252; the code is on
+// main): the optional keys path (default /usr/local/percona/telemetry/pbs),
+// grace_interval (default 5m, permitted 20s .. 2d), scrape_interval (1d,
+// 10s .. 7d) and history_keep_interval (7d, 1m .. 7d); "a value outside of
+// its permitted range is clamped to the nearest bound"; the intervals use the
+// storage.checkpoint_interval format. A malformed interval or a path that is
+// not a string is rejected when the configuration is loaded.
+BOOST_AUTO_TEST_CASE(TelemetrySettingsFollowReadme) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        auto config{valid_config(tc)};
+        require_baseline_loads(config, tc);
+        json::object telemetry;
+        if (tc.draw("has_enabled", gs::booleans())) {
+          telemetry["enabled"] = tc.draw("enabled", gs::booleans());
+        }
+        std::optional<std::string> path;
+        if (tc.draw("has_path", gs::booleans())) {
+          path = tc.draw("path", gs::sampled_from<std::string>(
+                                     {"/usr/local/percona/telemetry/pbs",
+                                      "/var/lib/pbs/telemetry",
+                                      "relative/telemetry",
+                                      "/tmp/pbs telemetry"}));
+          telemetry["path"] = *path;
+        }
+        std::array<std::optional<std::uint64_t>, telemetry_intervals.size()>
+            configured{};
+        for (std::size_t i{0U}; i < telemetry_intervals.size(); ++i) {
+          const auto &interval{telemetry_intervals[i]};
+          if (tc.draw("has_interval", gs::booleans())) {
+            auto [text, seconds]{draw_interval_value(tc, interval)};
+            telemetry[interval.key] = text;
+            configured[i] = seconds;
+          }
+        }
+        const bool malformed{
+            tc.draw("malformed", gs::integers<int>({.min_value = 0, .max_value = 3})) == 0};
+        if (malformed) {
+          const auto key{tc.draw(
+              "malformed_key",
+              gs::sampled_from<std::string>({"path", "grace_interval",
+                                             "scrape_interval",
+                                             "history_keep_interval"}))};
+          if (key == "path") {
+            telemetry["path"] = 42;
+          } else {
+            telemetry[key] = tc.draw(
+                "malformed_value",
+                gs::sampled_from<std::string>(
+                    {"5x", "-1", "1.5h", "s", "10 m", "", "1ms", "5M"}));
+          }
+        }
+        config["telemetry"] = telemetry;
+        if (malformed) {
+          pbt::require_throws<std::exception>(
+              [&] { std::ignore = load(config, tc); },
+              "a malformed telemetry value must be rejected when the "
+              "configuration is loaded");
+          return;
+        }
+        std::unique_ptr<binsrv::main_config> loaded;
+        try {
+          loaded = load(config, tc);
+        } catch (const std::exception &e) {
+          pbt::fail(std::string{"valid telemetry settings rejected: "} + e.what());
+        }
+        const auto &section{loaded->root().get<"telemetry">()};
+        pbt::require(section.has_value(), "the telemetry section was read");
+        pbt::require_equal(section->path(),
+                           path.value_or("/usr/local/percona/telemetry/pbs"),
+                           "telemetry.path");
+        const std::array<std::uint64_t, telemetry_intervals.size()> actual{
+            static_cast<std::uint64_t>(section->grace_interval().count()),
+            static_cast<std::uint64_t>(section->scrape_interval().count()),
+            static_cast<std::uint64_t>(section->history_keep_interval().count())};
+        for (std::size_t i{0U}; i < telemetry_intervals.size(); ++i) {
+          const auto &interval{telemetry_intervals[i]};
+          const auto expected{
+              configured[i].has_value()
+                  ? std::clamp(*configured[i], interval.min_seconds,
+                               interval.max_seconds)
+                  : interval.default_seconds};
+          pbt::require_equal(actual[i], expected,
+                             "telemetry." + std::string{interval.key} +
+                                 " in seconds");
+        }
+      },
+      {.test_cases = 400U});
 }
 
 // README <instance.local_settings_path>: the first load generates a stable

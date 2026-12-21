@@ -25,7 +25,7 @@
 //  - search_by_gtid_set: the minimal set of binlogs covering the GTID set;
 //    an error when it cannot be covered or the storage is position-based;
 //  - purge_binlogs: removes the binlogs up to the given one and reports
-//    them; list shows the rest;
+//    them; list shows the rest; an empty storage is refused;
 //  - malformed arguments give "status": "error" (and a failure exit code),
 //    never a crash.
 //
@@ -570,6 +570,42 @@ BOOST_AUTO_TEST_CASE(PurgeBinlogsFollowsReadme) {
                            "list after purge_binlogs");
       },
       {.test_cases = 150U, .slow = true});
+}
+
+// README (upstream 0.5 README 60764ed / #252; the check is on main in
+// storage_core::purge_binlogs()): purge_binlogs on a storage without any
+// binlog fails with "cannot purge: binlog storage is empty", whatever binlog
+// name is given, and changes nothing (list still gives an empty result).
+BOOST_AUTO_TEST_CASE(PurgeOfEmptyStorageIsRefused) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        auto storage{std::make_unique<generated_storage>()};
+        storage->gtid_mode = tc.draw("gtid_mode", gs::booleans());
+        fs::create_directories(storage->vault());
+        write_config(*storage);
+        {
+          // the state a collector leaves before its first binlog (as
+          // generate() with no binlog)
+          const binsrv::main_config config{storage->config_path};
+          binsrv::storage initialized{
+              std::make_shared<binsrv::null_logger>(), config,
+              binsrv::storage_construction_mode_type::streaming};
+        }
+        const binsrv::events::composite_binlog_name target{
+            "binlog", tc.draw("target_number",
+                              gs::integers<std::uint32_t>(
+                                  {.min_value = 1U, .max_value = 60U}))};
+        tc.note("purge_binlogs " + target.str() +
+                (storage->gtid_mode ? " (gtid mode)" : " (position mode)"));
+        const auto response{response_of(
+            tc, run({"purge_binlogs", storage->config_path, target.str()}))};
+        require_error(response, "cannot purge: binlog storage is empty");
+        const auto listed{
+            response_of(tc, run({"list", storage->config_path}))};
+        pbt::require_equal(describe(result_names(listed)), std::string{"[]"},
+                           "list after the refused purge_binlogs");
+      },
+      {.test_cases = 30U, .slow = true});
 }
 
 // ===========================================================================
