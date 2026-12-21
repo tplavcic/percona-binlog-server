@@ -282,8 +282,8 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D90 | `storage_property_test::EnabledEncryptionAppendsNoPlaintextToOpenBinlog`: a plain storage (position mode) with 1 - 2 binlogs, reopened with a keyring and `storage.encryption` (any compatible KEK / data cipher); the writer resumes the last binlog and appends 8 - 32 bytes: refused, or not stored in plaintext (Hrvoje's ticket 86, PBS-162, Medium; position mode only since PBS-165) | ✅ (confirms PBT-101 in #63) |
 | D91 | `mysql_property_test::ClientCommandsDoNotFloodListenerLogMySQL`: one logged-in listener client sends 200 - 1000 commands on one session (COM_PING, SELECT @@GLOBAL.SERVER_ID, or both alternating) at the default info log level: every command is answered, pull keeps running, and its log grows by at most 32 + commands / 10 lines (Hrvoje's ticket 93, Medium: two info lines per command, no limit) | ✅ (confirms PBT-102 in #64) |
 | D92 | `mysql_property_test::QueriesKeepPlainStorageUntilEncryptedFetchMySQL`: a plain storage (file or S3, position or GTID mode) queried by 1 - 3 of `list` / `search_by_timestamp` / `search_by_gtid_set` with a keyring and `storage.encryption` added to the configuration stays byte-identical; the next fetch with that configuration (after 1 - 2 transactions, with or without FLUSH BINARY LOGS) succeeds, records "generic" in `metadata.json`, gives every binlog it created encryption envelopes, loses no stored binlog, and a list afterwards changes nothing (upstream PBS-100 / f057bdb on the 0.5 branch, Hrvoje's ticket 28) | ✅ (confirms PBT-059 in #65) |
-| D93 | `config_property_test::TelemetrySettingsFollowReadme`: a valid configuration with a `telemetry` section holding any of `enabled`, `path` and the three intervals (`grace_interval`, `scrape_interval`, `history_keep_interval`; values with or without an s / m / h / d suffix, around both bounds, zero, up to the 64-bit limit): the path reads back as written or /usr/local/percona/telemetry/pbs, every interval as its default (5m / 1d / 7d) or clamped into its permitted range (20s .. 2d / 10s .. 7d / 1m .. 7d); a malformed interval (`5x`, `-1`, `1.5h`, `s`, `10 m`, empty, `1ms`, `5M`) or a numeric path is rejected on load (upstream 0.5 README 60764ed / #252; the telemetry_config code is on main) | first run pending |
-| D94 | `cli_property_test::PurgeOfEmptyStorageIsRefused`: an initialized empty storage (position or GTID mode); `purge_binlogs binlog.N` (N 1 - 60) gives status error with "cannot purge: binlog storage is empty" and a failure exit code; `list` afterwards still gives an empty result (upstream 0.5 README 60764ed / #252; the check is on main in storage_core::purge_binlogs()) | first run pending |
+| D93 | `config_property_test::TelemetrySettingsFollowReadme`: a valid configuration with a `telemetry` section holding any of `enabled`, `path` and the three intervals (`grace_interval`, `scrape_interval`, `history_keep_interval`; values with or without an s / m / h / d suffix, around both bounds, zero, up to the 64-bit limit): the path reads back as written or /usr/local/percona/telemetry/pbs, every interval as its default (5m / 1d / 7d) or clamped into its permitted range (20s .. 2d / 10s .. 7d / 1m .. 7d); a malformed interval (`5x`, `-1`, `1.5h`, `s`, `10 m`, empty, `1ms`, `5M`) or a numeric path is rejected on load (upstream 0.5 README 60764ed / #252; the telemetry_config code is on main) | ✅ (passes in #66) |
+| D94 | `cli_property_test::PurgeOfEmptyStorageIsRefused`: an initialized empty storage (position or GTID mode); `purge_binlogs binlog.N` (N 1 - 60) gives status error with "cannot purge: binlog storage is empty" and a failure exit code; `list` afterwards still gives an empty result (upstream 0.5 README 60764ed / #252; the check is on main in storage_core::purge_binlogs()) | ✅ (passes in #66) |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
 whose PREVIOUS_GTIDS is a subset of the client's set, so binlogs without
@@ -1469,6 +1469,23 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
   report JSON has db_instance_id = the instance_id file, pillar_version and
   `uptime` as a string of digits) - effort M, at least 20 s per case; a
   candidate for a later day.
+
+### Jenkins run #66 (asan_gcc14-ubsan, PS 8.4.13-13, 9cef030 on upstream 488d41c)
+
+- 281 properties: 183 passed, 98 failed, all known (high 21, medium 37,
+  low 40); 0 new, 0 regressions. Tests 09:00 - 12:45 UTC (3 h 45 min).
+- The failure list is the same as in #65 (98 known), so no confirmations:
+  D93 `TelemetrySettingsFollowReadme` and D94 `PurgeOfEmptyStorageIsRefused`
+  pass on their first run, and `InterruptedPurgeIsRecoveredMySQL` passes
+  after the premise fix of #65.
+- PBT-036 (`UpperCaseServerUuidIsRejected`) still fails; upstream's 0.5
+  README (60764ed) makes upper-case acceptable, to be applied once it
+  reaches main.
+- Possibly fixed, kept open (same set as #62 - #65): PBT-069, PBT-035,
+  PBT-050, PBT-076 (D81 still fails), PBT-020 (replica row).
+- Changed messages only: PBT-058 (checkpoint_size 4K, 11.0 MB uploaded for
+  414 KB), PBT-031 (binlog.000045 / .000046), PBT-037 (inside an event),
+  PBT-004, 011, 070, 074, 089.
 
 ## 6. Open questions
 
