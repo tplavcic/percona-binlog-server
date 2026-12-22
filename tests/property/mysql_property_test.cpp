@@ -12509,3 +12509,115 @@ BOOST_AUTO_TEST_CASE(ClientCommandsDoNotFloodListenerLogMySQL) {
       },
       {.test_cases = 10U, .slow = true});
 }
+
+// ===========================================================================
+// D95: a zero-byte binlog metadata object on S3
+// ===========================================================================
+
+// Hrvoje's ticket 115 (Low): an object of 0 bytes cannot be read from S3
+// servers that omit ActualObjectSize from their 416 InvalidRange answer to
+// the CRT client's first ranged GET (SeaweedFS - our S3 backend -, Garage,
+// VersityGW; AWS and MinIO answer 200 with an empty body). One fetch stores
+// 1 - 4 transactions in 1 - 3 binlogs on S3; then one binlog's <binlog>.json
+// is replaced by an object of 0 bytes (through the SeaweedFS filer). A
+// zero-byte object must read as empty content, so the damage is reported as
+// damaged binlog metadata, never as an S3 InvalidRange error:
+// - list (querying_only mode, which skips binlogs with invalid metadata)
+//   succeeds and lists every other binlog;
+// - fetch refuses the damaged storage (exit code != 0, no crash), changes
+//   no object, and its error is not an InvalidRange error.
+BOOST_AUTO_TEST_CASE(ZeroByteMetadataObjectReadsAsEmptyOnS3MySQL) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        server_session server;
+        start_case(tc, server);
+        auto options{draw_options(tc)};
+        options.s3 = true;
+        pbt::note(tc, "binlog_server: " + describe(options));
+        const auto storage{make_storage(options)};
+        const auto binlogs{
+            tc.draw("binlogs", gs::integers<std::size_t>({.min_value = 1U, .max_value = 3U}))};
+        std::vector<operation> workload;
+        for (std::size_t binlog{0U}; binlog < binlogs; ++binlog) {
+          if (binlog != 0U) {
+            workload.push_back(operation{.kind = op_kind::flush});
+          }
+          const auto transactions{tc.draw(
+              "transactions", gs::integers<std::size_t>({.min_value = 1U, .max_value = 2U}))};
+          for (std::size_t i{0U}; i < transactions; ++i) {
+            workload.push_back(operation{.kind = op_kind::insert_rows, .count = 1});
+          }
+        }
+        apply_all(tc, server.sql, workload);
+        fetch(tc, *storage);
+        const auto names{listed_names(tc, *storage)};
+        pbt::require(!names.empty(), "oracle: the storage has a binlog");
+        // the draw does not depend on the storage: modulo the listed count
+        const auto pick{
+            tc.draw("damaged_index", gs::integers<std::size_t>({.min_value = 0U,
+                                                                .max_value = 7U}))};
+        const auto damaged{names[pick % names.size()]};
+        const auto object{damaged + ".json"};
+
+        // replace the object by 0 bytes through the filer (raw PUT, then a
+        // multipart upload if the filer kept the old content)
+        const auto empty_file{storage->directory.path() / "empty.json"};
+        std::ofstream{empty_file, std::ios::trunc}.flush();
+        const auto object_is_empty{[&]() {
+          try {
+            return storage->stored(object).empty();
+          } catch (const std::exception &) {
+            return false;
+          }
+        }};
+        std::ignore = run_curl("--fail -X PUT --data-binary '@" + empty_file.string() + "' '" +
+                               storage->s3->filer + "/" + object + "'");
+        if (!object_is_empty()) {
+          std::ignore = run_curl("--fail -F 'file=@" + empty_file.string() + ";filename=" +
+                                 object + "' '" + storage->s3->filer + "/'");
+        }
+        if (!object_is_empty()) {
+          pbt::infrastructure_error("cannot replace the S3 object " + object +
+                                    " by 0 bytes through the SeaweedFS filer: " +
+                                    storage_objects_text(*storage));
+        }
+        const auto objects_before{storage_objects_text(*storage)};
+        pbt::note(tc, std::to_string(names.size()) + " binlog(s) " + joined(names) + "; " +
+                          object + " replaced by 0 bytes; objects: " + objects_before);
+
+        const auto listed{run({"list", storage->config_path})};
+        pbt::note(tc, "list: " + listed.describe());
+        pbt::require(!listed.signaled, "list crashed (" + listed.describe() + ")");
+        pbt::require(listed.output.find("InvalidRange") == std::string::npos,
+                     "list reported an S3 InvalidRange error for the zero-byte object " +
+                         object + " (a zero-byte object must read as empty content): " +
+                         listed.output.substr(0U, 400U));
+        pbt::require(listed.exit_code == 0,
+                     "list failed (" + listed.describe() +
+                         ") although querying skips a binlog with invalid metadata: " +
+                         listed.output.substr(0U, 400U));
+        std::vector<std::string> expected;
+        for (const auto &name : names) {
+          if (name != damaged) {
+            expected.push_back(name);
+          }
+        }
+        pbt::require_equal(joined(listed_names(tc, *storage)), joined(expected),
+                           "list: every binlog but " + damaged);
+
+        const auto result{fetch_with(storage->config_path)};
+        const auto log{log_tail(*storage, 12U)};
+        pbt::note(tc, "fetch: " + result.describe() + "; binlog_server log:" + log);
+        pbt::require(!result.signaled, "fetch crashed (" + result.describe() + ")");
+        pbt::require((result.output + log).find("InvalidRange") == std::string::npos,
+                     "fetch reported an S3 InvalidRange error for the zero-byte object " +
+                         object +
+                         " instead of damaged binlog metadata (a zero-byte object must "
+                         "read as empty content)");
+        pbt::require(result.exit_code != 0,
+                     "fetch exited 0 although the metadata of " + damaged + " is empty");
+        pbt::require_equal(storage_objects_text(*storage), objects_before,
+                           "objects after the refused fetch");
+      },
+      {.test_cases = 10U, .slow = true});
+}

@@ -284,6 +284,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D92 | `mysql_property_test::QueriesKeepPlainStorageUntilEncryptedFetchMySQL`: a plain storage (file or S3, position or GTID mode) queried by 1 - 3 of `list` / `search_by_timestamp` / `search_by_gtid_set` with a keyring and `storage.encryption` added to the configuration stays byte-identical; the next fetch with that configuration (after 1 - 2 transactions, with or without FLUSH BINARY LOGS) succeeds, records "generic" in `metadata.json`, gives every binlog it created encryption envelopes, loses no stored binlog, and a list afterwards changes nothing (upstream PBS-100 / f057bdb on the 0.5 branch, Hrvoje's ticket 28) | ✅ (confirms PBT-059 in #65) |
 | D93 | `config_property_test::TelemetrySettingsFollowReadme`: a valid configuration with a `telemetry` section holding any of `enabled`, `path` and the three intervals (`grace_interval`, `scrape_interval`, `history_keep_interval`; values with or without an s / m / h / d suffix, around both bounds, zero, up to the 64-bit limit): the path reads back as written or /usr/local/percona/telemetry/pbs, every interval as its default (5m / 1d / 7d) or clamped into its permitted range (20s .. 2d / 10s .. 7d / 1m .. 7d); a malformed interval (`5x`, `-1`, `1.5h`, `s`, `10 m`, empty, `1ms`, `5M`) or a numeric path is rejected on load (upstream 0.5 README 60764ed / #252; the telemetry_config code is on main) | ✅ (passes in #66) |
 | D94 | `cli_property_test::PurgeOfEmptyStorageIsRefused`: an initialized empty storage (position or GTID mode); `purge_binlogs binlog.N` (N 1 - 60) gives status error with "cannot purge: binlog storage is empty" and a failure exit code; `list` afterwards still gives an empty result (upstream 0.5 README 60764ed / #252; the check is on main in storage_core::purge_binlogs()) | ✅ (passes in #66) |
+| D95 | `mysql_property_test::ZeroByteMetadataObjectReadsAsEmptyOnS3MySQL`: one fetch stores 1 - 4 transactions in 1 - 3 binlogs on S3 (SeaweedFS, position or GTID mode, plain or encrypted); one binlog's `<binlog>.json` is replaced by an object of 0 bytes through the filer. `list` succeeds and lists every other binlog; `fetch` refuses the storage (exit code != 0, no crash, no object changed); neither reports an S3 InvalidRange error - a zero-byte object must read as empty content (Hrvoje's ticket 115, Low) | first run pending (PBT-103 expected) |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
 whose PREVIOUS_GTIDS is a subset of the client's set, so binlogs without
@@ -1486,6 +1487,22 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
 - Changed messages only: PBT-058 (checkpoint_size 4K, 11.0 MB uploaded for
   414 KB), PBT-031 (binlog.000045 / .000046), PBT-037 (inside an event),
   PBT-004, 011, 070, 074, 089.
+
+### Daily cycle 2026-12-22 (pbt-auto/2026-12-22)
+
+- No .qa-results/daily_sync.json (launchd still not installed); fetched by
+  hand: percona/main unchanged (6924845), percona/0.5 unchanged (60764ed);
+  origin/pbt-init-tomislav = 6998489 (triage of #66 merged). No upstream
+  change, so no property needed fixing.
+- Added D95 `ZeroByteMetadataObjectReadsAsEmptyOnS3MySQL` from the
+  candidate list (Hrvoje's ticket 115, Low, effort S): a binlog metadata
+  object truncated to 0 bytes on S3 must be reported as damaged metadata,
+  not as an S3 InvalidRange error. Our S3 backend is SeaweedFS, one of the
+  servers the ticket names, so it is expected to fail: known_bugs row
+  PBT-103 (low, new), first run pending. The damaged binlog is drawn as an
+  index modulo the listed count (no draw range depends on storage state).
+  If the filer cannot store a zero-byte object the property ends with an
+  infrastructure error (a test premise to fix, not a PBS bug).
 
 ## 6. Open questions
 
