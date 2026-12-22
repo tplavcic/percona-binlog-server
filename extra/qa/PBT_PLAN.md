@@ -284,7 +284,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D92 | `mysql_property_test::QueriesKeepPlainStorageUntilEncryptedFetchMySQL`: a plain storage (file or S3, position or GTID mode) queried by 1 - 3 of `list` / `search_by_timestamp` / `search_by_gtid_set` with a keyring and `storage.encryption` added to the configuration stays byte-identical; the next fetch with that configuration (after 1 - 2 transactions, with or without FLUSH BINARY LOGS) succeeds, records "generic" in `metadata.json`, gives every binlog it created encryption envelopes, loses no stored binlog, and a list afterwards changes nothing (upstream PBS-100 / f057bdb on the 0.5 branch, Hrvoje's ticket 28) | ✅ (confirms PBT-059 in #65) |
 | D93 | `config_property_test::TelemetrySettingsFollowReadme`: a valid configuration with a `telemetry` section holding any of `enabled`, `path` and the three intervals (`grace_interval`, `scrape_interval`, `history_keep_interval`; values with or without an s / m / h / d suffix, around both bounds, zero, up to the 64-bit limit): the path reads back as written or /usr/local/percona/telemetry/pbs, every interval as its default (5m / 1d / 7d) or clamped into its permitted range (20s .. 2d / 10s .. 7d / 1m .. 7d); a malformed interval (`5x`, `-1`, `1.5h`, `s`, `10 m`, empty, `1ms`, `5M`) or a numeric path is rejected on load (upstream 0.5 README 60764ed / #252; the telemetry_config code is on main) | ✅ (passes in #66) |
 | D94 | `cli_property_test::PurgeOfEmptyStorageIsRefused`: an initialized empty storage (position or GTID mode); `purge_binlogs binlog.N` (N 1 - 60) gives status error with "cannot purge: binlog storage is empty" and a failure exit code; `list` afterwards still gives an empty result (upstream 0.5 README 60764ed / #252; the check is on main in storage_core::purge_binlogs()) | ✅ (passes in #66) |
-| D95 | `mysql_property_test::ZeroByteMetadataObjectReadsAsEmptyOnS3MySQL`: one fetch stores 1 - 4 transactions in 1 - 3 binlogs on S3 (SeaweedFS, position or GTID mode, plain or encrypted); one binlog's `<binlog>.json` is replaced by an object of 0 bytes through the filer. `list` succeeds and lists every other binlog; `fetch` refuses the storage (exit code != 0, no crash, no object changed); neither reports an S3 InvalidRange error - a zero-byte object must read as empty content (Hrvoje's ticket 115, Low) | first run pending (PBT-103 expected) |
+| D95 | `mysql_property_test::ZeroByteMetadataObjectReadsAsEmptyOnS3MySQL`: one fetch stores 1 - 4 transactions in 1 - 3 binlogs on S3 (SeaweedFS, position or GTID mode, plain or encrypted); one binlog's `<binlog>.json` is replaced by an object of 0 bytes through the filer. `list` succeeds and lists every other binlog; `fetch` refuses the storage (exit code != 0, no crash, no object changed); neither reports an S3 InvalidRange error - a zero-byte object must read as empty content (Hrvoje's ticket 115, Low) | ✅ (confirms PBT-103 in #67) |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
 whose PREVIOUS_GTIDS is a subset of the client's set, so binlogs without
@@ -1503,6 +1503,24 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
   index modulo the listed count (no draw range depends on storage state).
   If the filer cannot store a zero-byte object the property ends with an
   infrastructure error (a test premise to fix, not a PBS bug).
+
+### Jenkins run #67 (asan_gcc14-ubsan, PS 8.4.13-13, ca16610 on upstream 488d41c)
+
+- 282 properties: 183 passed, 99 failed, all known (high 21, medium 37,
+  low 41); 0 new, 0 regressions. Tests 08:00 - 11:51 UTC (3 h 51 min).
+- The only change in the failure list: D95
+  `ZeroByteMetadataObjectReadsAsEmptyOnS3MySQL` confirms PBT-103 (low,
+  Hrvoje's ticket 115) on its first case: position mode, encrypted S3
+  storage, binlog.000001 (450 bytes) with its .json replaced by 0 bytes;
+  `list` exits 0, `fetch` exits 1 with "cannot get object from S3 bucket:
+  <InvalidRange> ... ResponseCode 416". The filer stored the zero-byte
+  object as intended (no infrastructure error).
+- Possibly fixed, kept open (same set as #62 - #66): PBT-069, PBT-035,
+  PBT-050, PBT-076 (D81 still fails), PBT-020 (replica row).
+- Changed messages only: PBT-022 (back to "extra bytes in the gtid_log
+  event body"), 040 (list: previous_gtids of rw.000002), 058
+  (checkpoint_size 1, 11.1 MB for 414 KB), 031 (binlog.000047 / .000048),
+  037 (beyond the end), 004, 011, 028, 056, 070, 074, 080, 089.
 
 ## 6. Open questions
 
