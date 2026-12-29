@@ -3272,25 +3272,14 @@ namespace {
 class tcp_proxy {
 public:
   explicit tcp_proxy(std::uint16_t upstream_port) : upstream_port_{upstream_port} {
-    listen_fd_ = ::socket(AF_INET, SOCK_STREAM, 0);
+    listen_fd_ = open_listener(0U);
     if (listen_fd_ < 0) {
-      throw std::runtime_error{"proxy: socket failed"};
+      throw std::runtime_error{"proxy: socket / bind / listen failed"};
     }
-    const int reuse{1};
-    ::setsockopt(listen_fd_, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof reuse);
     sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_port = 0;
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    // NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast)
-    if (::bind(listen_fd_, reinterpret_cast<sockaddr *>(&address), sizeof address) != 0 ||
-        ::listen(listen_fd_, 64) != 0) {
-      ::close(listen_fd_);
-      throw std::runtime_error{"proxy: bind / listen failed"};
-    }
     socklen_t length{sizeof address};
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
     ::getsockname(listen_fd_, reinterpret_cast<sockaddr *>(&address), &length);
-    // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast)
     port_ = ntohs(address.sin_port);
     acceptor_ = std::thread{[this]() { accept_loop(); }};
   }
@@ -3309,12 +3298,23 @@ public:
     for (auto &pump : pumps) {
       pump.join();
     }
-    ::close(listen_fd_);
+    if (listen_fd_ >= 0) {
+      ::close(listen_fd_);
+    }
   }
 
   [[nodiscard]] std::uint16_t port() const noexcept { return port_; }
   // down: open connections are closed, new ones closed right after accept
   void set_down(bool down) { down_ = down; }
+  // refusing: the proxy stops listening (a new connection is refused, as
+  // by a host whose server process is gone) and closes the open
+  // connections; false listens again on the same port (D98)
+  void set_refusing(bool refusing) {
+    refusing_ = refusing;
+    if (refusing) {
+      drop_connections();
+    }
+  }
   // the open connections are closed now; new ones work
   void drop_connections() { ++generation_; }
   // stalled: nothing is forwarded in either direction (connections stay
@@ -3371,8 +3371,41 @@ public:
   }
 
 private:
+  // a listening socket on 127.0.0.1:'port' (0: any free port), or -1
+  static int open_listener(std::uint16_t port) {
+    const int fd{::socket(AF_INET, SOCK_STREAM, 0)};
+    if (fd < 0) {
+      return -1;
+    }
+    const int reuse{1};
+    ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof reuse);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(port);
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+    if (::bind(fd, reinterpret_cast<sockaddr *>(&address), sizeof address) != 0 ||
+        ::listen(fd, 64) != 0) {
+      ::close(fd);
+      return -1;
+    }
+    return fd;
+  }
+
   void accept_loop() {
     while (!stop_) {
+      // set_refusing(): close the listening socket, or open it again on
+      // the same port (retried until the port can be bound)
+      if (refusing_ && listen_fd_ >= 0) {
+        ::close(listen_fd_);
+        listen_fd_ = -1;
+      } else if (!refusing_ && listen_fd_ < 0) {
+        listen_fd_ = open_listener(port_);
+      }
+      if (listen_fd_ < 0) {
+        std::this_thread::sleep_for(std::chrono::milliseconds{20});
+        continue;
+      }
       pollfd waiting{.fd = listen_fd_, .events = POLLIN, .revents = 0};
       if (::poll(&waiting, 1, 50) <= 0) {
         continue;
@@ -3531,7 +3564,8 @@ private:
 
   std::atomic<std::uint16_t> upstream_port_;
   std::uint16_t port_{};
-  int listen_fd_{-1};
+  int listen_fd_{-1};  // the acceptor thread's after construction
+  std::atomic<bool> refusing_{false};
   std::atomic<bool> stop_{false};
   std::atomic<bool> down_{false};
   std::atomic<bool> stalled_{false};
@@ -12977,9 +13011,13 @@ BOOST_AUTO_TEST_CASE(PullReconnectToAnotherServerIsNotFollowedMySQL) {
 // failover or a network blip: the S3 endpoint (a TCP proxy in front of
 // SeaweedFS) is down for 1 - 10 s while pull collects with checkpoint_size
 // 1 or checkpoint_interval 1s, and the source commits 1 - 5 rows during the
-// outage. pull must still run 15 s after S3 is back, catch up with the
-// transactions committed after the outage, and its storage must match the
-// source. Today an upload that fails after the SDK's retries ends pull
+// outage. The outage is drawn as one of two kinds: "connections closed"
+// (the proxy accepts and closes at once, a reset) or "connection refused"
+// (the proxy stops listening, as a host whose S3 server process was killed
+// or restarted; added after Jenkins #69, where 8 cases of the first kind,
+// up to 10 s, all passed). pull must still run 15 s after S3 is back,
+// catch up with the transactions committed after the outage, and its
+// storage must match the source. Today an upload that fails after the SDK's retries ends pull
 // (collector_context catches only easymysql::core_error); Hrvoje saw an
 // exit 8 s after the S3 server was killed. If upstream makes pull retry S3
 // errors without limit, D12's oracle for a long outage changes with it.
@@ -13014,8 +13052,11 @@ BOOST_AUTO_TEST_CASE(ShortS3OutageDoesNotStopPullMySQL) {
             "outage_ms", gs::integers<std::uint64_t>({.min_value = 1000U, .max_value = 10000U}))};
         const auto rows{
             tc.draw("rows_during_outage", gs::integers<int>({.min_value = 1, .max_value = 5}))};
-        pbt::note(tc, "S3 down for " + std::to_string(outage_ms) + " ms; " +
-                          std::to_string(rows) + " row(s) inserted during the outage");
+        const auto outage_kind{tc.draw(
+            "outage_kind",
+            gs::sampled_from<std::string>({"connections closed", "connection refused"}))};
+        pbt::note(tc, "S3 down (" + outage_kind + ") for " + std::to_string(outage_ms) +
+                          " ms; " + std::to_string(rows) + " row(s) inserted during the outage");
         const auto outage_start{std::chrono::steady_clock::now()};
         const auto elapsed_ms{[&outage_start]() {
           return static_cast<std::uint64_t>(
@@ -13023,7 +13064,11 @@ BOOST_AUTO_TEST_CASE(ShortS3OutageDoesNotStopPullMySQL) {
                   std::chrono::steady_clock::now() - outage_start)
                   .count());
         }};
-        proxy->set_down(true);
+        if (outage_kind == "connection refused") {
+          proxy->set_refusing(true);
+        } else {
+          proxy->set_down(true);
+        }
         for (int i{0}; i < rows; ++i) {
           apply(server.sql, operation{.kind = op_kind::insert_rows, .count = 1});
           wait_ms(outage_ms / static_cast<std::uint64_t>(rows + 1));
@@ -13031,6 +13076,7 @@ BOOST_AUTO_TEST_CASE(ShortS3OutageDoesNotStopPullMySQL) {
         if (const auto elapsed{elapsed_ms()}; elapsed < outage_ms) {
           wait_ms(outage_ms - elapsed);
         }
+        proxy->set_refusing(false);
         proxy->set_down(false);
         const auto down_for{elapsed_ms()};
 
@@ -13039,7 +13085,7 @@ BOOST_AUTO_TEST_CASE(ShortS3OutageDoesNotStopPullMySQL) {
           pbt::note(tc, "binlog_server log:" + log_tail(*storage, 12U));
           pbt::require(!exited->signaled, "pull crashed during a short S3 outage (" +
                                               exited->describe() + ")");
-          pbt::fail("pull stopped for good after a short S3 outage (" +
+          pbt::fail("pull stopped for good after a short S3 outage (" + outage_kind + ", " +
                     std::to_string(down_for) + " ms; " + exited->describe() +
                     "); README: in pull mode a network error leads to another attempt, "
                     "not to the end of the program");

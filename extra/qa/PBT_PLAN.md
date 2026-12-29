@@ -285,10 +285,10 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D93 | `config_property_test::TelemetrySettingsFollowReadme`: a valid configuration with a `telemetry` section holding any of `enabled`, `path` and the three intervals (`grace_interval`, `scrape_interval`, `history_keep_interval`; values with or without an s / m / h / d suffix, around both bounds, zero, up to the 64-bit limit): the path reads back as written or /usr/local/percona/telemetry/pbs, every interval as its default (5m / 1d / 7d) or clamped into its permitted range (20s .. 2d / 10s .. 7d / 1m .. 7d); a malformed interval (`5x`, `-1`, `1.5h`, `s`, `10 m`, empty, `1ms`, `5M`) or a numeric path is rejected on load (upstream 0.5 README 60764ed / #252; the telemetry_config code is on main) | ✅ (passes in #66) |
 | D94 | `cli_property_test::PurgeOfEmptyStorageIsRefused`: an initialized empty storage (position or GTID mode); `purge_binlogs binlog.N` (N 1 - 60) gives status error with "cannot purge: binlog storage is empty" and a failure exit code; `list` afterwards still gives an empty result (upstream 0.5 README 60764ed / #252; the check is on main in storage_core::purge_binlogs()) | ✅ (passes in #66) |
 | D95 | `mysql_property_test::ZeroByteMetadataObjectReadsAsEmptyOnS3MySQL`: one fetch stores 1 - 4 transactions in 1 - 3 binlogs on S3 (SeaweedFS, position or GTID mode, plain or encrypted); one binlog's `<binlog>.json` is replaced by an object of 0 bytes through the filer. `list` succeeds and lists every other binlog; `fetch` refuses the storage (exit code != 0, no crash, no object changed); neither reports an S3 InvalidRange error - a zero-byte object must read as empty content (Hrvoje's ticket 115, Low) | ✅ (confirms PBT-103 in #67) |
-| D96 | `mysql_property_test::TelemetryWriteDoesNotFollowPlantedSymlinkMySQL`: pull with telemetry on (path in the case directory, grace_interval 20s, scrape_interval 10s); once the first report `<ts>-<tag>.json` exists, the temporary names `<ts>-<tag>.tmp` of the next 50 seconds are planted as symlinks to a file outside the directory (an existing file with mode 0600, or a missing one). After at least one more report attempt the target is untouched (same content and mode; a missing target is not created) and pull keeps running (Hrvoje's ticket 66, Medium) | first run pending (PBT-104 expected) |
-| D97 | `mysql_property_test::PullReconnectToAnotherServerIsNotFollowedMySQL`: one pull (position or GTID mode, any options) reaches the source through a TCP proxy; once it has caught up, the second private server (reset: its own server_uuid and binlog.000001) gets 1 - 6 operations and 1 - 30 rows, the proxy sends new connections to it and closes pull's connection; pull runs on for 8 s while that server gets 0 - 3 more operations. pull may exit (no crash) or keep running; afterwards the storage is still a copy of the original source, or exactly a copy of the new server (Hrvoje's ticket 25 / PBS-141, in-run part, Medium) | first run pending (PBT-069 expected, mostly position mode) |
-| D98 | `mysql_property_test::ShortS3OutageDoesNotStopPullMySQL`: pull on S3 (SeaweedFS behind a TCP proxy) with checkpoint_size 1 or checkpoint_interval 1s; after it has caught up, S3 is down for 1 - 10 s while the source commits 1 - 5 rows; pull still runs 15 s after S3 is back, catches up with 1 - 4 more operations, stops cleanly and its storage matches the source (Hrvoje's ticket 98 / PBS-176, Medium; D12 keeps the exit after a long outage) | first run pending (PBT-105 expected) |
-| D99 | `mysql_property_test::S3EndpointRegionCanBeConfiguredMySQL`: an S3-compatible endpoint whose server is in region R (eu-west-1, eu-central-1, us-west-2, ap-southeast-2 or garage), emulated by a proxy in front of SeaweedFS that answers a request signed for another region with 400 AuthorizationHeaderMalformed; fetch is tried with R in `storage.region` and as `?region=R` in `storage.uri`: at least one must succeed with every request signed for R and the storage matching the server (Hrvoje's ticket 99 / PBS-186, Medium) | first run pending (PBT-106 expected) |
+| D96 | `mysql_property_test::TelemetryWriteDoesNotFollowPlantedSymlinkMySQL`: pull with telemetry on (path in the case directory, grace_interval 20s, scrape_interval 10s); once the first report `<ts>-<tag>.json` exists, the temporary names `<ts>-<tag>.tmp` of the next 50 seconds are planted as symlinks to a file outside the directory (an existing file with mode 0600, or a missing one). After at least one more report attempt the target is untouched (same content and mode; a missing target is not created) and pull keeps running (Hrvoje's ticket 66, Medium) | ✅ (confirms PBT-104 in #69) |
+| D97 | `mysql_property_test::PullReconnectToAnotherServerIsNotFollowedMySQL`: one pull (position or GTID mode, any options) reaches the source through a TCP proxy; once it has caught up, the second private server (reset: its own server_uuid and binlog.000001) gets 1 - 6 operations and 1 - 30 rows, the proxy sends new connections to it and closes pull's connection; pull runs on for 8 s while that server gets 0 - 3 more operations. pull may exit (no crash) or keep running; afterwards the storage is still a copy of the original source, or exactly a copy of the new server (Hrvoje's ticket 25 / PBS-141, in-run part, Medium) | ✅ (confirms PBT-069 in #69, minimal case in GTID mode) |
+| D98 | `mysql_property_test::ShortS3OutageDoesNotStopPullMySQL`: pull on S3 (SeaweedFS behind a TCP proxy) with checkpoint_size 1 or checkpoint_interval 1s; after it has caught up, S3 is down for 1 - 10 s while the source commits 1 - 5 rows; pull still runs 15 s after S3 is back, catches up with 1 - 4 more operations, stops cleanly and its storage matches the source (Hrvoje's ticket 98 / PBS-176, Medium; D12 keeps the exit after a long outage) | passed in #69 (closed connections, up to 10 s); "connection refused" outages added after #69 |
+| D99 | `mysql_property_test::S3EndpointRegionCanBeConfiguredMySQL`: an S3-compatible endpoint whose server is in region R (eu-west-1, eu-central-1, us-west-2, ap-southeast-2 or garage), emulated by a proxy in front of SeaweedFS that answers a request signed for another region with 400 AuthorizationHeaderMalformed; fetch is tried with R in `storage.region` and as `?region=R` in `storage.uri`: at least one must succeed with every request signed for R and the storage matching the server (Hrvoje's ticket 99 / PBS-186, Medium) | ✅ (confirms PBT-106 in #69) |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
 whose PREVIOUS_GTIDS is a subset of the client's set, so binlogs without
@@ -1571,6 +1571,45 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
   with an S3 auth error from SeaweedFS, it is the test's premise. ~10 s per
   case, 6 cases.
 - Pre-flight (mysql_property_test.cpp) passed first try.
+
+### Jenkins run #69 (asan_gcc14-ubsan, PS 8.4.13-13, 5826cc4 on upstream 488d41c)
+
+- #68 (ec741da, started by the daily run's push check without D97 - D99)
+  was aborted on the owner's request after ~25 min; #69 ran on the merged
+  watch branch. Tests 08:19 - 12:22 UTC (4 h 03 min).
+- 286 tests: 184 passed, 102 failed - all known (high 22, medium 39, low
+  41), 0 new, 0 regressions. The failure list differs from #67 only by D96,
+  D97 and D99.
+- D96 `TelemetryWriteDoesNotFollowPlantedSymlinkMySQL` confirms PBT-104
+  (medium) on the first case: an existing 0600 file outside the telemetry
+  directory was overwritten with the 96-byte report; shrunk: a missing
+  target is created.
+- D97 `PullReconnectToAnotherServerIsNotFollowedMySQL` confirms PBT-069
+  (high) for a reconnect within one pull, and in GTID mode, not position
+  mode as expected: MySQL checks the client's set only against its own
+  server_uuid, so the other server accepts the auto-position dump and pull
+  appends all its transactions (minimal: one row on each server, rw.000001
+  765 bytes holds both; first failure: 8 stored for 2). Shrinking stopped
+  after 300 s (slow progress), the reported case is already minimal.
+- D99 `S3EndpointRegionCanBeConfiguredMySQL` confirms PBT-106 (medium):
+  region eu-west-1; storage.region ignored (one request signed for
+  us-east-1, AuthorizationHeaderMalformed from the proxy), ?region= refused
+  before any request ("s3 URI must not have query").
+- D98 `ShortS3OutageDoesNotStopPullMySQL` passed all 8 cases (PBT-105
+  listed as possibly fixed): outages of up to 10 s in which the proxy
+  accepted and closed every connection are covered by the AWS SDK's
+  retries. Hrvoje's reproduction stopped the S3 server, so connections were
+  refused. Test change on pbt-auto/2026-12-29-triage69: tcp_proxy gains
+  set_refusing() (closes its listening socket and the open connections,
+  listens again on the same port), and D98 draws the outage kind
+  ("connections closed" / "connection refused"). PBT-105 stays open with
+  first-run status until a run with refused connections.
+- Possibly fixed, kept open (as in #62 - #67): PBT-069 (failover row; D97
+  and D41 still fail), 035, 050, 076 (D81 still fails), 020 (replica row);
+  new: PBT-105 (see above).
+- Changed messages only: PBT-022, 040, 058 (checkpoint_size 16K, 5.8 MB
+  for 414 KB), 074, 080, 081, 004, 031 (binlog.000012 / .000013), 037
+  (inside an event), 056 (8.2 s), 070, 011, 028, 059, 089.
 
 ## 6. Open questions
 
