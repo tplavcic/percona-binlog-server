@@ -3336,6 +3336,31 @@ public:
   // absolute-form request lines; D31, what PBS uploads to S3)
   [[nodiscard]] std::uint64_t bytes_to_upstream() const { return bytes_to_upstream_; }
   [[nodiscard]] std::uint64_t put_requests() const { return put_requests_; }
+  // new connections go to another upstream port (open ones stay where they
+  // are; drop_connections() closes them): another server at the same
+  // address (D97)
+  void set_upstream_port(std::uint16_t port) { upstream_port_ = port; }
+  // HTTP requests forwarded from clients (" HTTP/1." request lines) and the
+  // regions of their SigV4 credential scopes
+  // ("Credential=<key>/<date>/<region>/s3/aws4_request") (D99)
+  [[nodiscard]] std::uint64_t http_requests() const { return http_requests_; }
+  [[nodiscard]] std::set<std::string> signed_regions() {
+    const std::scoped_lock lock{region_mutex_};
+    return signed_regions_;
+  }
+  void clear_signed_regions() {
+    const std::scoped_lock lock{region_mutex_};
+    signed_regions_.clear();
+  }
+  // emulates an S3-compatible server in 'region' (Garage, or MinIO / Ceph
+  // RGW with a configured region): a request signed for any other region
+  // is answered by the proxy itself with 400 AuthorizationHeaderMalformed
+  // and its connection closed; requests signed for 'region' are forwarded
+  // (D99)
+  void require_region(std::string region) {
+    const std::scoped_lock lock{region_mutex_};
+    required_region_ = std::move(region);
+  }
   // no fault: up, not stalled, no cut pending; the connections opened
   // during a fault are closed
   void clear() {
@@ -3369,7 +3394,7 @@ private:
     const int upstream{::socket(AF_INET, SOCK_STREAM, 0)};
     sockaddr_in address{};
     address.sin_family = AF_INET;
-    address.sin_port = htons(upstream_port_);
+    address.sin_port = htons(upstream_port_.load());
     address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
     if (upstream < 0 || ::connect(upstream, reinterpret_cast<sockaddr *>(&address),
@@ -3423,6 +3448,17 @@ private:
                at = chunk.find("PUT ", at + 1U)) {
             ++put_requests_;
           }
+          for (auto at{chunk.find(" HTTP/1.")}; at != std::string_view::npos;
+               at = chunk.find(" HTTP/1.", at + 1U)) {
+            ++http_requests_;
+          }
+          if (const auto wrong{check_signed_regions(chunk)}; wrong) {
+            // the emulated server's answer; nothing is forwarded
+            const auto answer{region_error(*wrong)};
+            std::ignore = ::write(client, answer.data(), answer.size());
+            closed = true;
+            break;
+          }
 
         }
         const int target{fds[1U - i].fd};
@@ -3451,7 +3487,49 @@ private:
     ::close(upstream);
   }
 
-  std::uint16_t upstream_port_;
+  // the regions of the credential scopes in a client chunk are recorded;
+  // the first one that is not the required region, if any
+  std::optional<std::string> check_signed_regions(std::string_view chunk) {
+    static constexpr std::string_view marker{"Credential="};
+    std::optional<std::string> wrong;
+    const std::scoped_lock lock{region_mutex_};
+    for (auto at{chunk.find(marker)}; at != std::string_view::npos;
+         at = chunk.find(marker, at + 1U)) {
+      const auto scope{chunk.substr(at + marker.size(), 256U)};
+      const auto first{scope.find('/')};
+      const auto second{first == std::string_view::npos ? first : scope.find('/', first + 1U)};
+      const auto third{second == std::string_view::npos ? second
+                                                        : scope.find('/', second + 1U)};
+      if (third == std::string_view::npos) {
+        continue;
+      }
+      std::string region{scope.substr(second + 1U, third - second - 1U)};
+      signed_regions_.insert(region);
+      if (!required_region_.empty() && region != required_region_ && !wrong) {
+        wrong = std::move(region);
+      }
+    }
+    return wrong;
+  }
+
+  // what AWS S3 answers a request signed for the wrong region
+  std::string region_error(const std::string &wrong) {
+    std::string expected;
+    {
+      const std::scoped_lock lock{region_mutex_};
+      expected = required_region_;
+    }
+    const std::string body{
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>"
+        "AuthorizationHeaderMalformed</Code><Message>The authorization header is "
+        "malformed; the region '" + wrong + "' is wrong; expecting '" + expected +
+        "'</Message><Region>" + expected + "</Region><RequestId>pbt</RequestId></Error>"};
+    return "HTTP/1.1 400 Bad Request\r\nContent-Type: application/xml\r\n"
+           "Content-Length: " + std::to_string(body.size()) +
+           "\r\nConnection: close\r\n\r\n" + body;
+  }
+
+  std::atomic<std::uint16_t> upstream_port_;
   std::uint16_t port_{};
   int listen_fd_{-1};
   std::atomic<bool> stop_{false};
@@ -3460,6 +3538,10 @@ private:
   std::atomic<std::uint64_t> generation_{0U};
   std::atomic<std::uint64_t> bytes_to_upstream_{0U};
   std::atomic<std::uint64_t> put_requests_{0U};
+  std::atomic<std::uint64_t> http_requests_{0U};
+  std::mutex region_mutex_;
+  std::string required_region_;
+  std::set<std::string> signed_regions_;
   std::mutex cut_mutex_;
   std::int64_t cut_after_{-1};
   std::thread acceptor_;
@@ -12777,4 +12859,293 @@ BOOST_AUTO_TEST_CASE(TelemetryWriteDoesNotFollowPlantedSymlinkMySQL) {
         }
       },
       {.test_cases = 5U, .slow = true});
+}
+
+// ===========================================================================
+// D97: another server behind the source's address, within one pull
+// ===========================================================================
+
+// Hrvoje's ticket 25 (PBS-141, Medium), its in-run part (his
+// pull_reconnect_test of 2026-12-18: "another server on the source's port
+// goes unnoticed"). D41 changes the source between fetch runs; here one
+// pull keeps running while the server behind the source's address changes.
+// pull reaches the source through a TCP proxy. Once pull has caught up, the
+// second private server (its own server_uuid and its own binlog.000001,
+// reset to an empty server) gets 1 - 6 operations and 1 - 30 inserted rows;
+// then the proxy sends new connections to it and closes pull's connection.
+// pull reconnects (idle_time 1 s) and runs on for 8 s while the new server
+// gets 0 - 3 more operations. pull may stop or keep refusing that server,
+// but it must not store its events: afterwards the storage is still a copy
+// of the source it was written from (or, as D41 allows for fetch, exactly a
+// copy of the new server). The storage records no server_uuid or binlog
+// lineage, so a reconnect cannot tell the new server from the old one.
+BOOST_AUTO_TEST_CASE(PullReconnectToAnotherServerIsNotFollowedMySQL) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        server_session server;
+        start_case(tc, server);
+        auto options{draw_options(tc)};
+        const auto proxy{make_mysql_proxy()};
+        options.mysql_port = proxy->port();
+        pbt::note(tc, "binlog_server: " + describe(options));
+        const auto storage{make_storage(options)};
+        pbt::note(tc, "workload on the source:");
+        auto before{draw_workload(tc, server.info, 6U)};
+        before.push_back(operation{.kind = op_kind::insert_rows, .count = 1});
+        apply_all(tc, server.sql, before);
+        pull_process pull{tc, *storage};
+        wait_until_pull_caught_up(tc, server.sql, pull);
+        pull.require_running();
+
+        // the other server: empty, with its own server_uuid and binlogs
+        replica_session other;
+        const server_info other_reset_info{inspect(other.sql())};
+        reset_server(other.sql(), other_reset_info, 1073741824U);
+        const server_info other_info{inspect(other.sql())};
+        pbt::note(tc, "workload on the other server, before the switch:");
+        auto other_workload{draw_workload(tc, other_info, 6U)};
+        other_workload.push_back(operation{
+            .kind = op_kind::insert_rows,
+            .count = tc.draw("rows_on_other", gs::integers<int>({.min_value = 1, .max_value = 30}))});
+        apply_all(tc, other.sql(), other_workload);
+        pull.require_running();
+
+        pbt::note(tc, "the source's address now leads to the other server; pull's "
+                      "connection closed");
+        proxy->set_upstream_port(replica_port());
+        proxy->drop_connections();
+        wait_ms(2000U);
+        const auto more{tc.draw("operations_after_switch",
+                                gs::integers<std::size_t>({.min_value = 0U, .max_value = 3U}))};
+        if (more > 0U) {
+          pbt::note(tc, "workload on the other server, after the switch:");
+          apply_all(tc, other.sql(), draw_workload(tc, other_info, more));
+        }
+        wait_ms(6000U);
+
+        std::string outcome;
+        if (const auto exited{pull.wait_for_exit(std::chrono::seconds{1})}; exited) {
+          outcome = "pull exited on its own (" + exited->describe() + ")";
+          if (exited->signaled) {
+            pbt::note(tc, "binlog_server log:" + log_tail(*storage, 15U));
+          }
+          pbt::require(!exited->signaled,
+                       "pull crashed after the server behind the source's address changed (" +
+                           exited->describe() + ")");
+        } else {
+          outcome = "pull still running after 8 s, stopped";
+          pull.stop();
+        }
+        pbt::note(tc, outcome);
+
+        try {
+          require_storage_matches_server(tc, server.sql, server.info, *storage);
+          return;
+        } catch (const pbt::property_violation &violation) {
+          std::string reason{violation.what()};
+          if (constexpr std::string_view prefix{"PROPERTY VIOLATED: "};
+              reason.starts_with(prefix)) {
+            reason.erase(0U, prefix.size());
+          }
+          try {
+            // exactly a copy of the new server (as D41 allows for fetch)
+            require_storage_matches_server(tc, other.sql(), other_info, *storage);
+            pbt::note(tc, "the storage is a copy of the new server");
+            return;
+          } catch (const pbt::property_violation &) {
+          }
+          pbt::note(tc, "binlog_server log:" + log_tail(*storage, 20U));
+          pbt::fail("pull followed another server behind the source's address after a "
+                    "reconnect (" + outcome + "): the storage is a copy of neither the "
+                    "source it was written from nor the new server: " + reason);
+        }
+      },
+      {.test_cases = 12U, .slow = true});
+}
+
+// ===========================================================================
+// D98: a short S3 outage while pull collects
+// ===========================================================================
+
+// Hrvoje's ticket 98 (PBS-176, Medium). README on pull: "Any
+// network-related error (network issues, server down, etc) encountered in
+// this mode does not result in immediate termination of the program.
+// Instead, another reconnection attempt is made." D12
+// (S3OutageWhileCollectingStopsPullMySQL) holds the agreed behaviour for an
+// outage that outlasts the AWS SDK's retries (pull exits with a failure
+// code). This property covers the short outage of an S3 restart, a
+// failover or a network blip: the S3 endpoint (a TCP proxy in front of
+// SeaweedFS) is down for 1 - 10 s while pull collects with checkpoint_size
+// 1 or checkpoint_interval 1s, and the source commits 1 - 5 rows during the
+// outage. pull must still run 15 s after S3 is back, catch up with the
+// transactions committed after the outage, and its storage must match the
+// source. Today an upload that fails after the SDK's retries ends pull
+// (collector_context catches only easymysql::core_error); Hrvoje saw an
+// exit 8 s after the S3 server was killed. If upstream makes pull retry S3
+// errors without limit, D12's oracle for a long outage changes with it.
+BOOST_AUTO_TEST_CASE(ShortS3OutageDoesNotStopPullMySQL) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        server_session server;
+        start_case(tc, server);
+        auto options{draw_options(tc)};
+        const auto proxy{make_s3_proxy()};
+        options.s3 = true;
+        options.s3_port = proxy->port();
+        options.checkpoint_size.reset();
+        options.checkpoint_interval.reset();
+        if (tc.draw("checkpoint", gs::sampled_from<std::string>({"size 1", "interval 1s"})) ==
+            "size 1") {
+          options.checkpoint_size = "1";
+        } else {
+          options.checkpoint_interval = "1s";
+        }
+        pbt::note(tc, "binlog_server: " + describe(options));
+        const auto storage{make_storage(options)};
+        pbt::note(tc, "workload before the outage:");
+        auto before{draw_workload(tc, server.info, 4U)};
+        before.push_back(operation{.kind = op_kind::insert_rows, .count = 1});
+        apply_all(tc, server.sql, before);
+        pull_process pull{tc, *storage};
+        wait_until_pull_caught_up(tc, server.sql, pull);
+        pull.require_running();
+
+        const auto outage_ms{tc.draw(
+            "outage_ms", gs::integers<std::uint64_t>({.min_value = 1000U, .max_value = 10000U}))};
+        const auto rows{
+            tc.draw("rows_during_outage", gs::integers<int>({.min_value = 1, .max_value = 5}))};
+        pbt::note(tc, "S3 down for " + std::to_string(outage_ms) + " ms; " +
+                          std::to_string(rows) + " row(s) inserted during the outage");
+        const auto outage_start{std::chrono::steady_clock::now()};
+        const auto elapsed_ms{[&outage_start]() {
+          return static_cast<std::uint64_t>(
+              std::chrono::duration_cast<std::chrono::milliseconds>(
+                  std::chrono::steady_clock::now() - outage_start)
+                  .count());
+        }};
+        proxy->set_down(true);
+        for (int i{0}; i < rows; ++i) {
+          apply(server.sql, operation{.kind = op_kind::insert_rows, .count = 1});
+          wait_ms(outage_ms / static_cast<std::uint64_t>(rows + 1));
+        }
+        if (const auto elapsed{elapsed_ms()}; elapsed < outage_ms) {
+          wait_ms(outage_ms - elapsed);
+        }
+        proxy->set_down(false);
+        const auto down_for{elapsed_ms()};
+
+        // the retries (the SDK's or PBS's own) get through once S3 is back
+        if (const auto exited{pull.wait_for_exit(std::chrono::seconds{15})}; exited) {
+          pbt::note(tc, "binlog_server log:" + log_tail(*storage, 12U));
+          pbt::require(!exited->signaled, "pull crashed during a short S3 outage (" +
+                                              exited->describe() + ")");
+          pbt::fail("pull stopped for good after a short S3 outage (" +
+                    std::to_string(down_for) + " ms; " + exited->describe() +
+                    "); README: in pull mode a network error leads to another attempt, "
+                    "not to the end of the program");
+        }
+        pbt::note(tc, "S3 up again; workload after the outage:");
+        auto after{draw_workload(tc, server.info, 3U)};
+        after.push_back(operation{.kind = op_kind::insert_rows, .count = 1});
+        apply_all(tc, server.sql, after);
+        wait_until_pull_caught_up(tc, server.sql, pull);
+        pull.stop();
+        require_storage_matches_server(tc, server.sql, server.info, *storage);
+      },
+      {.test_cases = 8U, .slow = true});
+}
+
+// ===========================================================================
+// D99: an S3-compatible endpoint in a region other than us-east-1
+// ===========================================================================
+
+// Hrvoje's ticket 99 (PBS-186, Medium): the README's endpoint form
+// http[s]://[<key>:<secret>@]<endpoint>[:<port>]/<bucket>/<path> has no
+// place for a region, and PBS signs every request for the SDK default,
+// us-east-1, so a server that checks the SigV4 scope against its own
+// region (Garage by default, MinIO or Ceph RGW with a configured region)
+// rejects every request. The S3 endpoint here is a TCP proxy in front of
+// SeaweedFS that emulates a server in region R (drawn): it reads the
+// credential scope of every request, answers a request signed for any
+// other region itself with 400 AuthorizationHeaderMalformed (as AWS does),
+// and forwards requests signed for R. The region is named in each of the
+// two forms the ticket suggests: a storage.region setting and a region
+// query in the storage URI (?region=R). At least one must work: fetch
+// succeeds, every request is signed for R and the storage matches the
+// server. A form PBS does not support may be refused (no request sent); a
+// form that is ignored ends in the server's AuthorizationHeaderMalformed.
+// If upstream picks another form, add it to 'forms'. (Premise: SeaweedFS
+// accepts a signature whose scope names another region.)
+BOOST_AUTO_TEST_CASE(S3EndpointRegionCanBeConfiguredMySQL) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        server_session server;
+        start_case(tc, server);
+        auto options{draw_options(tc)};
+        const auto proxy{make_s3_proxy()};
+        options.s3 = true;
+        options.s3_port = proxy->port();
+        const auto region{tc.draw(
+            "region", gs::sampled_from<std::string>(
+                          {"eu-west-1", "eu-central-1", "us-west-2", "ap-southeast-2", "garage"}))};
+        proxy->require_region(region);
+        pbt::note(tc, "binlog_server: " + describe(options) + "; the S3 server's region: " +
+                          region);
+        const auto storage{make_storage(options)};
+        auto workload{draw_workload(tc, server.info, 4U)};
+        workload.push_back(operation{.kind = op_kind::insert_rows, .count = 1});
+        apply_all(tc, server.sql, workload);
+
+        const auto base{json::parse(read_file(storage->config_path)).as_object()};
+        std::vector<std::pair<std::string, json::object>> forms;
+        {
+          auto config{base};
+          config["storage"].as_object()["region"] = region;
+          forms.emplace_back("storage.region", config);
+        }
+        {
+          auto config{base};
+          const std::string uri{config.at("storage").as_object().at("uri").as_string()};
+          config["storage"].as_object()["uri"] = uri + "?region=" + region;
+          forms.emplace_back("a region query in storage.uri", config);
+        }
+        std::string outcomes;
+        for (std::size_t index{0U}; index < forms.size(); ++index) {
+          const auto &form_name{forms[index].first};
+          const auto path{(storage->directory.path() /
+                           ("config-region-" + std::to_string(index) + ".json"))
+                              .string()};
+          std::ofstream{path, std::ios::trunc} << json::serialize(forms[index].second);
+          proxy->clear_signed_regions();
+          const auto requests_before{proxy->http_requests()};
+          const auto result{fetch_with(path)};
+          const auto requests{proxy->http_requests() - requests_before};
+          std::string signed_for;
+          for (const auto &name : proxy->signed_regions()) {
+            signed_for += (signed_for.empty() ? "" : ", ") + name;
+          }
+          const auto outcome{form_name + ": fetch " + result.describe() + ", " +
+                             std::to_string(requests) + " request(s) to S3 signed for {" +
+                             signed_for + "}"};
+          pbt::note(tc, outcome);
+          outcomes += (outcomes.empty() ? "" : "; ") + outcome;
+          pbt::require(!result.signaled, "fetch with the region in " + form_name +
+                                             " crashed (" + result.describe() + ")");
+          if (result.exit_code == 0) {
+            pbt::require(requests > 0U, "oracle: fetch with the region in " + form_name +
+                                            " succeeded without a request through the proxy");
+            pbt::require(signed_for == region,
+                         "fetch with the region in " + form_name +
+                             " succeeded, but its requests were signed for {" + signed_for +
+                             "}, not only " + region);
+            require_storage_matches_server(tc, server.sql, server.info, *storage);
+            return;
+          }
+        }
+        pbt::note(tc, "binlog_server log:" + log_tail(*storage, 10U));
+        pbt::fail("an S3-compatible endpoint in region " + region +
+                  " cannot be used: no configuration form names its region, and requests "
+                  "are signed for another region (" + outcomes + ")");
+      },
+      {.test_cases = 6U, .slow = true});
 }

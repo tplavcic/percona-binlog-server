@@ -286,6 +286,9 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D94 | `cli_property_test::PurgeOfEmptyStorageIsRefused`: an initialized empty storage (position or GTID mode); `purge_binlogs binlog.N` (N 1 - 60) gives status error with "cannot purge: binlog storage is empty" and a failure exit code; `list` afterwards still gives an empty result (upstream 0.5 README 60764ed / #252; the check is on main in storage_core::purge_binlogs()) | ✅ (passes in #66) |
 | D95 | `mysql_property_test::ZeroByteMetadataObjectReadsAsEmptyOnS3MySQL`: one fetch stores 1 - 4 transactions in 1 - 3 binlogs on S3 (SeaweedFS, position or GTID mode, plain or encrypted); one binlog's `<binlog>.json` is replaced by an object of 0 bytes through the filer. `list` succeeds and lists every other binlog; `fetch` refuses the storage (exit code != 0, no crash, no object changed); neither reports an S3 InvalidRange error - a zero-byte object must read as empty content (Hrvoje's ticket 115, Low) | ✅ (confirms PBT-103 in #67) |
 | D96 | `mysql_property_test::TelemetryWriteDoesNotFollowPlantedSymlinkMySQL`: pull with telemetry on (path in the case directory, grace_interval 20s, scrape_interval 10s); once the first report `<ts>-<tag>.json` exists, the temporary names `<ts>-<tag>.tmp` of the next 50 seconds are planted as symlinks to a file outside the directory (an existing file with mode 0600, or a missing one). After at least one more report attempt the target is untouched (same content and mode; a missing target is not created) and pull keeps running (Hrvoje's ticket 66, Medium) | first run pending (PBT-104 expected) |
+| D97 | `mysql_property_test::PullReconnectToAnotherServerIsNotFollowedMySQL`: one pull (position or GTID mode, any options) reaches the source through a TCP proxy; once it has caught up, the second private server (reset: its own server_uuid and binlog.000001) gets 1 - 6 operations and 1 - 30 rows, the proxy sends new connections to it and closes pull's connection; pull runs on for 8 s while that server gets 0 - 3 more operations. pull may exit (no crash) or keep running; afterwards the storage is still a copy of the original source, or exactly a copy of the new server (Hrvoje's ticket 25 / PBS-141, in-run part, Medium) | first run pending (PBT-069 expected, mostly position mode) |
+| D98 | `mysql_property_test::ShortS3OutageDoesNotStopPullMySQL`: pull on S3 (SeaweedFS behind a TCP proxy) with checkpoint_size 1 or checkpoint_interval 1s; after it has caught up, S3 is down for 1 - 10 s while the source commits 1 - 5 rows; pull still runs 15 s after S3 is back, catches up with 1 - 4 more operations, stops cleanly and its storage matches the source (Hrvoje's ticket 98 / PBS-176, Medium; D12 keeps the exit after a long outage) | first run pending (PBT-105 expected) |
+| D99 | `mysql_property_test::S3EndpointRegionCanBeConfiguredMySQL`: an S3-compatible endpoint whose server is in region R (eu-west-1, eu-central-1, us-west-2, ap-southeast-2 or garage), emulated by a proxy in front of SeaweedFS that answers a request signed for another region with 400 AuthorizationHeaderMalformed; fetch is tried with R in `storage.region` and as `?region=R` in `storage.uri`: at least one must succeed with every request signed for R and the storage matching the server (Hrvoje's ticket 99 / PBS-186, Medium) | first run pending (PBT-106 expected) |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
 whose PREVIOUS_GTIDS is a subset of the client's set, so binlogs without
@@ -1537,6 +1540,37 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
   symlinks); the tag is visible in the first report's name, so the next
   names are predictable. Expected to fail: known_bugs row PBT-104 (medium,
   new), first run pending. About 45 s per case (grace_interval 20s), 5 cases.
+
+### Ticket watch follow-up 2026-12-29 (pbt-auto/2026-12-29-watch)
+
+- The owner asked for the top three candidates of the 2026-12-28 ticket
+  watch before the next Jenkins run. Branch from origin/pbt-init-tomislav
+  ec741da (D96 merged).
+- tcp_proxy: set_upstream_port() (new connections go to another port: a
+  different server at the same address), a count of HTTP requests, the
+  regions of the SigV4 credential scopes, and require_region() (a request
+  signed for another region is answered 400 AuthorizationHeaderMalformed
+  by the proxy, as an S3 server in that region would).
+- D97 `PullReconnectToAnotherServerIsNotFollowedMySQL` (Hrvoje's ticket
+  25, in-run part): the MySQL proxy is pointed at the second private
+  server while one pull runs. Expected to fail in position mode (known
+  issue PBT-069, new row); in GTID mode the other server should refuse the
+  auto-position dump with ER 1236, so that mode may pass. ~20 s per case,
+  12 cases.
+- D98 `ShortS3OutageDoesNotStopPullMySQL` (ticket 98): 1 - 10 s S3 outage
+  during pull; pull must survive it. Expected to fail (PBT-105, medium,
+  new); Hegel should shrink the outage to the shortest one that stops pull,
+  which measures the SDK's retry window. Note the tension with D12's
+  `S3OutageWhileCollectingStopsPullMySQL` (agreed: exit after the SDK gives
+  up on a long outage): a fix that retries without limit changes D12 too.
+  ~35 s per case, 8 cases.
+- D99 `S3EndpointRegionCanBeConfiguredMySQL` (ticket 99): no form names a
+  region for an endpoint storage today. Expected to fail (PBT-106, medium,
+  new). Premise to check once upstream adds a form: SeaweedFS must accept a
+  signature whose scope names another region; if a fixed PBS then fails
+  with an S3 auth error from SeaweedFS, it is the test's premise. ~10 s per
+  case, 6 cases.
+- Pre-flight (mysql_property_test.cpp) passed first try.
 
 ## 6. Open questions
 
