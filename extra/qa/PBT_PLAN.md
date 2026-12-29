@@ -285,6 +285,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D93 | `config_property_test::TelemetrySettingsFollowReadme`: a valid configuration with a `telemetry` section holding any of `enabled`, `path` and the three intervals (`grace_interval`, `scrape_interval`, `history_keep_interval`; values with or without an s / m / h / d suffix, around both bounds, zero, up to the 64-bit limit): the path reads back as written or /usr/local/percona/telemetry/pbs, every interval as its default (5m / 1d / 7d) or clamped into its permitted range (20s .. 2d / 10s .. 7d / 1m .. 7d); a malformed interval (`5x`, `-1`, `1.5h`, `s`, `10 m`, empty, `1ms`, `5M`) or a numeric path is rejected on load (upstream 0.5 README 60764ed / #252; the telemetry_config code is on main) | ✅ (passes in #66) |
 | D94 | `cli_property_test::PurgeOfEmptyStorageIsRefused`: an initialized empty storage (position or GTID mode); `purge_binlogs binlog.N` (N 1 - 60) gives status error with "cannot purge: binlog storage is empty" and a failure exit code; `list` afterwards still gives an empty result (upstream 0.5 README 60764ed / #252; the check is on main in storage_core::purge_binlogs()) | ✅ (passes in #66) |
 | D95 | `mysql_property_test::ZeroByteMetadataObjectReadsAsEmptyOnS3MySQL`: one fetch stores 1 - 4 transactions in 1 - 3 binlogs on S3 (SeaweedFS, position or GTID mode, plain or encrypted); one binlog's `<binlog>.json` is replaced by an object of 0 bytes through the filer. `list` succeeds and lists every other binlog; `fetch` refuses the storage (exit code != 0, no crash, no object changed); neither reports an S3 InvalidRange error - a zero-byte object must read as empty content (Hrvoje's ticket 115, Low) | ✅ (confirms PBT-103 in #67) |
+| D96 | `mysql_property_test::TelemetryWriteDoesNotFollowPlantedSymlinkMySQL`: pull with telemetry on (path in the case directory, grace_interval 20s, scrape_interval 10s); once the first report `<ts>-<tag>.json` exists, the temporary names `<ts>-<tag>.tmp` of the next 50 seconds are planted as symlinks to a file outside the directory (an existing file with mode 0600, or a missing one). After at least one more report attempt the target is untouched (same content and mode; a missing target is not created) and pull keeps running (Hrvoje's ticket 66, Medium) | first run pending (PBT-104 expected) |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
 whose PREVIOUS_GTIDS is a subset of the client's set, so binlogs without
@@ -1521,6 +1522,21 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
   event body"), 040 (list: previous_gtids of rw.000002), 058
   (checkpoint_size 1, 11.1 MB for 414 KB), 031 (binlog.000047 / .000048),
   037 (beyond the end), 004, 011, 028, 056, 070, 074, 080, 089.
+
+### Daily cycle 2026-12-29 (pbt-auto/2026-12-29)
+
+- The run scheduled for 2026-12-24 could not reach the owner's computer
+  until 2026-12-29 07:14 UTC (holidays). No .qa-results/daily_sync.json
+  (launchd still not installed); fetched by hand: percona/main unchanged
+  (6924845), percona/0.5 unchanged (60764ed); origin/pbt-init-tomislav =
+  3725d7d (triage of #67 merged). No upstream change, so no property needed
+  fixing. Hrvoje's page unchanged since 2026-12-18.
+- Added D96 `TelemetryWriteDoesNotFollowPlantedSymlinkMySQL` from the
+  candidate list (Hrvoje's ticket 66, Medium, effort S): telemetry.cpp
+  writes `<ts>-<tag>.tmp` with std::ofstream (O_CREAT | O_TRUNC, follows
+  symlinks); the tag is visible in the first report's name, so the next
+  names are predictable. Expected to fail: known_bugs row PBT-104 (medium,
+  new), first run pending. About 45 s per case (grace_interval 20s), 5 cases.
 
 ## 6. Open questions
 

@@ -12621,3 +12621,160 @@ BOOST_AUTO_TEST_CASE(ZeroByteMetadataObjectReadsAsEmptyOnS3MySQL) {
       },
       {.test_cases = 10U, .slow = true});
 }
+
+// ===========================================================================
+// D96: a planted symlink at the telemetry report's temporary name
+// ===========================================================================
+
+// Hrvoje's ticket 66 (Medium): pull writes each telemetry report to
+// "<unix_ts>-<tag>.tmp" in the telemetry directory and renames it to
+// "<unix_ts>-<tag>.json" (telemetry.cpp write_report()). The tag is fixed
+// for the process and visible in the first report's name, the timestamp is
+// the current second, so anyone who can write to the (shared) telemetry
+// directory can predict the next names. The temporary file is opened with
+// std::ofstream (O_CREAT | O_TRUNC, no O_NOFOLLOW / O_EXCL), so a symlink
+// planted there is followed.
+//
+// pull runs with telemetry on (grace_interval 20s, scrape_interval 10s) in a
+// directory of the case. Once the first report exists, every temporary
+// name of the next 50 seconds is planted as a symlink to a file outside the
+// directory - an existing file (random content, mode 0600) or a missing
+// one. After at least one more report attempt the target must be untouched:
+// an existing file keeps its content and mode, a missing one is not
+// created. pull keeps running either way (README: a telemetry write failure
+// is only a warning).
+BOOST_AUTO_TEST_CASE(TelemetryWriteDoesNotFollowPlantedSymlinkMySQL) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        server_session server;
+        start_case(tc, server);
+        auto options{draw_options(tc)};
+        options.s3 = false;  // telemetry is local whatever the storage
+        pbt::note(tc, "binlog_server: " + describe(options));
+        const auto storage{make_storage(options)};
+        apply_all(tc, server.sql, {operation{.kind = op_kind::insert_rows, .count = 1}});
+        fetch(tc, *storage);
+
+        const auto telemetry_dir{storage->directory.path() / "telemetry"};
+        fs::create_directories(telemetry_dir);
+        const auto target_kind{tc.draw(
+            "target", gs::sampled_from<std::string>({"existing file", "missing file"}))};
+        const auto target{storage->directory.path() / "outside" / "victim.cnf"};
+        fs::create_directories(target.parent_path());
+        std::string target_content;
+        if (target_kind == "existing file") {
+          const auto length{tc.draw(
+              "target_length", gs::integers<std::size_t>({.min_value = 1U, .max_value = 64U}))};
+          target_content = "# victim " + std::string(length, 'v') + "\n";
+          std::ofstream{target, std::ios::binary | std::ios::trunc} << target_content;
+          fs::permissions(target, fs::perms::owner_read | fs::perms::owner_write,
+                          fs::perm_options::replace);
+        }
+        const auto target_perms_before{target_kind == "existing file"
+                                           ? fs::status(target).permissions()
+                                           : fs::perms::none};
+
+        {
+          auto config{json::parse(read_file(storage->config_path)).as_object()};
+          config["telemetry"] = json::object{{"enabled", true},
+                                             {"path", telemetry_dir.string()},
+                                             {"grace_interval", "20s"},
+                                             {"scrape_interval", "10s"},
+                                             {"history_keep_interval", "1d"}};
+          std::ofstream{storage->config_path, std::ios::trunc} << json::serialize(config);
+        }
+
+        pull_process pull{tc, *storage};
+        // the first report (grace_interval 20 s): its name gives the tag
+        std::string tag;
+        const auto first_deadline{std::chrono::steady_clock::now() + std::chrono::seconds{60}};
+        while (tag.empty()) {
+          pull.require_running();
+          std::error_code ec;
+          for (const auto &entry : fs::directory_iterator{telemetry_dir, ec}) {
+            if (entry.path().extension() == ".json") {
+              const auto stem{entry.path().stem().string()};
+              const auto dash{stem.find('-')};
+              if (dash != std::string::npos && dash + 1U < stem.size()) {
+                tag = stem.substr(dash + 1U);
+              }
+            }
+          }
+          if (tag.empty()) {
+            if (std::chrono::steady_clock::now() >= first_deadline) {
+              pbt::note(tc, "binlog_server log:" + log_tail(*storage, 15U));
+              pbt::fail("oracle: pull wrote no telemetry report to " + telemetry_dir.string() +
+                        " within 60 s (grace_interval 20s)");
+            }
+            wait_ms(200U);
+          }
+        }
+        const auto reports_logged{[&storage]() {
+          const auto log{read_file_if_exists(storage->log())};
+          std::size_t count{0U};
+          for (const std::string_view text :
+               {"telemetry: wrote report", "telemetry: report write failed",
+                "telemetry: could not finalize"}) {
+            for (auto pos{log.find(text)}; pos != std::string::npos;
+                 pos = log.find(text, pos + 1U)) {
+              ++count;
+            }
+          }
+          return count;
+        }};
+        const auto attempts_before{reports_logged()};
+
+        const auto now_seconds{std::chrono::duration_cast<std::chrono::seconds>(
+                                   std::chrono::system_clock::now().time_since_epoch())
+                                   .count()};
+        std::size_t planted{0U};
+        for (std::int64_t second{now_seconds - 1}; second <= now_seconds + 50; ++second) {
+          const auto link{telemetry_dir / (std::to_string(second) + "-" + tag + ".tmp")};
+          std::error_code ec;
+          fs::create_symlink(target, link, ec);
+          if (!ec) {
+            ++planted;
+          }
+        }
+        pbt::require(planted > 40U, "oracle: could not plant the symlinks in " +
+                                        telemetry_dir.string());
+        pbt::note(tc, "tag " + tag + "; " + std::to_string(planted) + " symlinks <ts>-" + tag +
+                          ".tmp -> " + target.string() + " (" + target_kind + ")");
+
+        // at least one report attempt while the links are in place
+        // (scrape_interval 10 s)
+        const auto deadline{std::chrono::steady_clock::now() + std::chrono::seconds{35}};
+        while (reports_logged() < attempts_before + 2U &&
+               std::chrono::steady_clock::now() < deadline) {
+          pull.require_running();
+          wait_ms(200U);
+        }
+        const auto attempts{reports_logged() - attempts_before};
+        pull.require_running();
+        const auto log{log_tail(*storage, 8U)};
+        pull.stop();
+        pbt::note(tc, std::to_string(attempts) + " report attempt(s) after planting; log:" + log);
+        pbt::require(attempts >= 1U,
+                     "oracle: pull made no telemetry report attempt in 35 s after planting "
+                     "(scrape_interval 10s)");
+
+        std::error_code ec;
+        if (target_kind == "existing file") {
+          const auto content{read_file_if_exists(target)};
+          const auto perms_after{fs::status(target, ec).permissions()};
+          pbt::require(content == target_content,
+                       "the telemetry report write followed a planted symlink: " +
+                           target.string() + " (outside the telemetry directory) now holds " +
+                           std::to_string(content.size()) + " bytes: " + content.substr(0U, 200U));
+          pbt::require(perms_after == target_perms_before,
+                       "the telemetry report write followed a planted symlink: the mode of " +
+                           target.string() + " changed (0600 before)");
+        } else {
+          pbt::require(!fs::exists(fs::symlink_status(target, ec)),
+                       "the telemetry report write followed a planted symlink: it created " +
+                           target.string() + " (outside the telemetry directory) with: " +
+                           read_file_if_exists(target).substr(0U, 200U));
+        }
+      },
+      {.test_cases = 5U, .slow = true});
+}
