@@ -287,9 +287,9 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D95 | `mysql_property_test::ZeroByteMetadataObjectReadsAsEmptyOnS3MySQL`: one fetch stores 1 - 4 transactions in 1 - 3 binlogs on S3 (SeaweedFS, position or GTID mode, plain or encrypted); one binlog's `<binlog>.json` is replaced by an object of 0 bytes through the filer. `list` succeeds and lists every other binlog; `fetch` refuses the storage (exit code != 0, no crash, no object changed); neither reports an S3 InvalidRange error - a zero-byte object must read as empty content (Hrvoje's ticket 115, Low) | ✅ (confirms PBT-103 in #67) |
 | D96 | `mysql_property_test::TelemetryWriteDoesNotFollowPlantedSymlinkMySQL`: pull with telemetry on (path in the case directory, grace_interval 20s, scrape_interval 10s); once the first report `<ts>-<tag>.json` exists, the temporary names `<ts>-<tag>.tmp` of the next 50 seconds are planted as symlinks to a file outside the directory (an existing file with mode 0600, or a missing one). After at least one more report attempt the target is untouched (same content and mode; a missing target is not created) and pull keeps running (Hrvoje's ticket 66, Medium) | ✅ (confirms PBT-104 in #69) |
 | D97 | `mysql_property_test::PullReconnectToAnotherServerIsNotFollowedMySQL`: one pull (position or GTID mode, any options) reaches the source through a TCP proxy; once it has caught up, the second private server (reset: its own server_uuid and binlog.000001) gets 1 - 6 operations and 1 - 30 rows, the proxy sends new connections to it and closes pull's connection; pull runs on for 8 s while that server gets 0 - 3 more operations. pull may exit (no crash) or keep running; afterwards the storage is still a copy of the original source, or exactly a copy of the new server (Hrvoje's ticket 25 / PBS-141, in-run part, Medium) | ✅ (confirms PBT-069 in #69, minimal case in GTID mode) |
-| D98 | `mysql_property_test::ShortS3OutageDoesNotStopPullMySQL`: pull on S3 (SeaweedFS behind a TCP proxy) with checkpoint_size 1 or checkpoint_interval 1s; after it has caught up, S3 is down for 1 - 10 s while the source commits 1 - 5 rows; pull still runs 15 s after S3 is back, catches up with 1 - 4 more operations, stops cleanly and its storage matches the source (Hrvoje's ticket 98 / PBS-176, Medium; D12 keeps the exit after a long outage) | passed in #69 (closed connections, up to 10 s); "connection refused" outages added after #69 |
+| D98 | `mysql_property_test::ShortS3OutageDoesNotStopPullMySQL`: pull on S3 (SeaweedFS behind a TCP proxy) with checkpoint_size 1 or checkpoint_interval 1s; after it has caught up, S3 is down for 1 - 10 s while the source commits 1 - 5 rows; pull still runs 15 s after S3 is back, catches up with 1 - 4 more operations, stops cleanly and its storage matches the source (Hrvoje's ticket 98 / PBS-176, Medium; D12 keeps the exit after a long outage) | passed in #69 (closed connections, up to 10 s); ✅ confirms PBT-105 in #70 (connection refused) |
 | D99 | `mysql_property_test::S3EndpointRegionCanBeConfiguredMySQL`: an S3-compatible endpoint whose server is in region R (eu-west-1, eu-central-1, us-west-2, ap-southeast-2 or garage), emulated by a proxy in front of SeaweedFS that answers a request signed for another region with 400 AuthorizationHeaderMalformed; fetch is tried with R in `storage.region` and as `?region=R` in `storage.uri`: at least one must succeed with every request signed for R and the storage matching the server (Hrvoje's ticket 99 / PBS-186, Medium) | ✅ (confirms PBT-106 in #69) |
-| D100 | `mysql_property_test::S3BufferIsNotAccessibleToOtherUsersMySQL`: pull on S3 under umask 000 / 002 / 022 / 027 with storage.fs_buffer_directory naming a missing directory (or one below a missing parent); after pull has caught up and one more row was inserted, the buffer directories PBS created and every buffer file must have mode & 0027 == 0 (Hrvoje's ticket 65, Medium; the foreign-owner part needs a second account and is not covered) | first run pending (PBT-107) |
+| D100 | `mysql_property_test::S3BufferIsNotAccessibleToOtherUsersMySQL`: pull on S3 under umask 000 / 002 / 022 / 027 with storage.fs_buffer_directory naming a missing directory (or one below a missing parent); after pull has caught up and one more row was inserted, the buffer directories PBS created and every buffer file must have mode & 0027 == 0 (Hrvoje's ticket 65, Medium; the foreign-owner part needs a second account and is not covered) | ✅ (confirms PBT-107 in #70) |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
 whose PREVIOUS_GTIDS is a subset of the client's set, so binlogs without
@@ -1629,6 +1629,35 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
   per case, 8 cases.
 - The run of this branch is also the first with D98's refused-connection
   outages (PBT-105).
+
+### Jenkins run #70 (asan_gcc14-ubsan, PS 8.4.13-13, 0cddeb8 on upstream 488d41c)
+
+- pbt-init-tomislav 0cddeb8 = the #69 triage (D98 refused-connection
+  outages) + D100. Tests 10:51 - 15:01 UTC (4 h 10 min).
+- 287 tests: 183 passed, 104 failed - 103 known (high 22, medium 40, low
+  41), 1 new, 0 regressions. The failure list differs from #69 only by D98
+  and D100.
+- D100 `S3BufferIsNotAccessibleToOtherUsersMySQL` confirms PBT-107
+  (medium) on the first case: umask 000, position mode, encrypted; the
+  buffer directory PBS created is 0777, the buffer file of the open binlog
+  0666.
+- New (triaged as PBT-105, medium, existing row): D98
+  `ShortS3OutageDoesNotStopPullMySQL` with a "connection refused" outage
+  (4.9 s, shrunk 3.0 s; position mode, checkpoint_interval 1s). pull
+  survived the outage and the 15 s after it, then exited 1 about 40 s
+  after its reconnect: "cannot put object into S3 bucket: ... failure to
+  meet throughput minimum (AWS_ERROR_HTTP_CHANNEL_THROUGHPUT_FAILURE)".
+  The exit was caught by the post-outage catch-up (`require_running`:
+  "binlog_server pull exited on its own"), which the PBT-105 row did not
+  match; its match now also takes that message. Not ruled out: a
+  contribution of the test proxy (set_refusing closes the listener and
+  the open connections, then listens again) to the stalled PUT; pull
+  ending on an S3 error is the reported bug either way. Shrinking stopped
+  after 300 s.
+- Possibly fixed, kept open (as in #69): PBT-069 (failover row; D97 and
+  D41 still fail), 035, 050, 076 (D81 still fails), 020 (replica row).
+- Changed messages only: PBT-040 (stored rw.000001: binlog magic), 058
+  (checkpoint_size 4K, 2.46 MB for 141 KB), 088, 089.
 
 ## 6. Open questions
 
