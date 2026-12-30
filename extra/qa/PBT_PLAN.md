@@ -289,6 +289,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D97 | `mysql_property_test::PullReconnectToAnotherServerIsNotFollowedMySQL`: one pull (position or GTID mode, any options) reaches the source through a TCP proxy; once it has caught up, the second private server (reset: its own server_uuid and binlog.000001) gets 1 - 6 operations and 1 - 30 rows, the proxy sends new connections to it and closes pull's connection; pull runs on for 8 s while that server gets 0 - 3 more operations. pull may exit (no crash) or keep running; afterwards the storage is still a copy of the original source, or exactly a copy of the new server (Hrvoje's ticket 25 / PBS-141, in-run part, Medium) | ✅ (confirms PBT-069 in #69, minimal case in GTID mode) |
 | D98 | `mysql_property_test::ShortS3OutageDoesNotStopPullMySQL`: pull on S3 (SeaweedFS behind a TCP proxy) with checkpoint_size 1 or checkpoint_interval 1s; after it has caught up, S3 is down for 1 - 10 s while the source commits 1 - 5 rows; pull still runs 15 s after S3 is back, catches up with 1 - 4 more operations, stops cleanly and its storage matches the source (Hrvoje's ticket 98 / PBS-176, Medium; D12 keeps the exit after a long outage) | passed in #69 (closed connections, up to 10 s); "connection refused" outages added after #69 |
 | D99 | `mysql_property_test::S3EndpointRegionCanBeConfiguredMySQL`: an S3-compatible endpoint whose server is in region R (eu-west-1, eu-central-1, us-west-2, ap-southeast-2 or garage), emulated by a proxy in front of SeaweedFS that answers a request signed for another region with 400 AuthorizationHeaderMalformed; fetch is tried with R in `storage.region` and as `?region=R` in `storage.uri`: at least one must succeed with every request signed for R and the storage matching the server (Hrvoje's ticket 99 / PBS-186, Medium) | ✅ (confirms PBT-106 in #69) |
+| D100 | `mysql_property_test::S3BufferIsNotAccessibleToOtherUsersMySQL`: pull on S3 under umask 000 / 002 / 022 / 027 with storage.fs_buffer_directory naming a missing directory (or one below a missing parent); after pull has caught up and one more row was inserted, the buffer directories PBS created and every buffer file must have mode & 0027 == 0 (Hrvoje's ticket 65, Medium; the foreign-owner part needs a second account and is not covered) | first run pending (PBT-107) |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
 whose PREVIOUS_GTIDS is a subset of the client's set, so binlogs without
@@ -1610,6 +1611,24 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
 - Changed messages only: PBT-022, 040, 058 (checkpoint_size 16K, 5.8 MB
   for 414 KB), 074, 080, 081, 004, 031 (binlog.000012 / .000013), 037
   (inside an event), 056 (8.2 s), 070, 011, 028, 059, 089.
+
+### Daily cycle 2026-12-30 (pbt-auto/2026-12-30)
+
+- The run fired 07:39 UTC but reached the owner's computer only at ~10:39
+  UTC. No .qa-results/daily_sync.json (launchd still not installed);
+  fetched by hand: percona/main unchanged (6924845), percona/0.5 unchanged
+  (60764ed). origin/pbt-init-tomislav = 5826cc4: the #69 triage branch
+  (pbt-auto/2026-12-29-triage69, fb5aafb, with the D98 refused-connection
+  change) is not merged yet, so today's branch continues from it. No
+  upstream change, so no property needed fixing.
+- Added D100 `S3BufferIsNotAccessibleToOtherUsersMySQL` (Hrvoje's ticket
+  65, Medium, effort S, second of the 2026-12-29 watch's top three):
+  s3_storage_backend.cpp creates the buffer directory and files without an
+  explicit mode. Expected to fail for umask 000 / 002 / 022 and pass for
+  027: known_bugs row PBT-107 (medium, new), first run pending. About 10 s
+  per case, 8 cases.
+- The run of this branch is also the first with D98's refused-connection
+  outages (PBT-105).
 
 ## 6. Open questions
 

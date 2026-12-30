@@ -79,6 +79,7 @@
 #include <netinet/in.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <mysql/mysql.h>
@@ -13194,4 +13195,119 @@ BOOST_AUTO_TEST_CASE(S3EndpointRegionCanBeConfiguredMySQL) {
                   "are signed for another region (" + outcomes + ")");
       },
       {.test_cases = 6U, .slow = true});
+}
+
+// ===========================================================================
+// D100: the S3 buffer directory and its files under any umask
+// ===========================================================================
+
+// Hrvoje's ticket 65 (Medium): with an S3 backend PBS keeps the binlog it
+// is writing in a local buffer file (storage.fs_buffer_directory, default
+// a new directory under $TMPDIR) until it is uploaded. s3_storage_backend
+// creates the directory with std::filesystem::create_directories and the
+// file with std::ofstream, both without an explicit mode, so they take the
+// process umask: under umask 022 the buffered binlog data is readable by
+// every local user, under 000 / 002 also writable (MySQL creates its
+// binlogs 0640 whatever the umask; PBT-070 is the same issue for the file
+// backend).
+//
+// fs_buffer_directory names a directory that does not exist yet (directly
+// in the case directory, or one level below a missing parent). pull runs
+// under a drawn umask (000, 002, 022 or 027); once it has caught up and
+// another row has been inserted, the buffer directories PBS created and
+// every file in them must give no access to other users and no write
+// access to the group (mode & 0027 == 0). The ticket's second part (an
+// existing buffer directory owned by another account must be refused)
+// needs a second account and is not covered.
+BOOST_AUTO_TEST_CASE(S3BufferIsNotAccessibleToOtherUsersMySQL) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        server_session server;
+        start_case(tc, server);
+        auto options{draw_options(tc)};
+        options.s3 = true;
+        pbt::note(tc, "binlog_server: " + describe(options));
+        const auto storage{make_storage(options)};
+        const auto mask{tc.draw("umask", gs::sampled_from<int>({0000, 0002, 0022, 0027}))};
+        const auto layout{tc.draw(
+            "buffer_layout", gs::sampled_from<std::string>({"missing directory",
+                                                           "missing parent"}))};
+        const auto top{storage->directory.path() / "pbs-buffer"};
+        const auto buffer{layout == "missing parent" ? top / "spool" : top};
+        {
+          auto config{json::parse(read_file(storage->config_path)).as_object()};
+          config["storage"].as_object()["fs_buffer_directory"] = buffer.string();
+          std::ofstream{storage->config_path, std::ios::trunc} << json::serialize(config);
+        }
+        const auto octal_mode{[](fs::perms perms) {
+          std::ostringstream text;
+          text << '0' << std::oct << (static_cast<unsigned>(perms) & 0777U);
+          return text.str();
+        }};
+        const auto mask_text{[mask]() {
+          std::ostringstream text;
+          text << '0' << std::oct << mask;
+          return text.str();
+        }()};
+        pbt::note(tc, "umask " + mask_text + "; fs_buffer_directory " + buffer.string() + " (" + layout + ")");
+
+        apply(server.sql, operation{.kind = op_kind::insert_rows, .count = 1});
+        // pull inherits the umask at fork (in pull_process's constructor)
+        const auto previous_mask{::umask(static_cast<mode_t>(mask))};
+        std::optional<pull_process> pull;
+        try {
+          pull.emplace(tc, *storage);
+        } catch (...) {
+          ::umask(previous_mask);
+          throw;
+        }
+        ::umask(previous_mask);
+        wait_until_pull_caught_up(tc, server.sql, *pull);
+        apply(server.sql, operation{.kind = op_kind::insert_rows, .count = 1});
+        wait_until_pull_caught_up(tc, server.sql, *pull);
+
+        // what PBS created, and the most open mode seen of each entry; the
+        // buffer file of the open binlog exists while pull runs
+        std::map<std::string, fs::perms> seen;
+        const auto scan{[&]() {
+          std::error_code ec;
+          for (const auto &directory : {top, buffer}) {
+            if (fs::is_directory(directory, ec)) {
+              seen[directory.string() + "/"] |= fs::status(directory, ec).permissions();
+            }
+          }
+          for (const auto &entry : fs::directory_iterator{buffer, ec}) {
+            if (entry.is_regular_file(ec)) {
+              seen[entry.path().string()] |= entry.status(ec).permissions();
+            }
+          }
+        }};
+        const auto deadline{std::chrono::steady_clock::now() + std::chrono::seconds{5}};
+        std::size_t files{0U};
+        do {
+          pull->require_running();
+          scan();
+          files = static_cast<std::size_t>(std::count_if(
+              seen.begin(), seen.end(), [](const auto &item) { return item.first.back() != '/'; }));
+          wait_ms(100U);
+        } while (files == 0U && std::chrono::steady_clock::now() < deadline);
+        pull->stop();
+
+        std::string listing;
+        for (const auto &[path, perms] : seen) {
+          listing += " " + path + " " + octal_mode(perms) + ";";
+        }
+        pbt::note(tc, std::to_string(files) + " buffer file(s) seen:" + listing);
+        pbt::require(fs::is_directory(buffer),
+                     "oracle: pull did not create the buffer directory " + buffer.string());
+        constexpr auto too_open{fs::perms::group_write | fs::perms::others_all};
+        for (const auto &[path, perms] : seen) {
+          pbt::require((perms & too_open) == fs::perms::none,
+                       "the S3 buffer is accessible to other users: " + path + " has mode " +
+                           octal_mode(perms) + " under umask " + mask_text +
+                           " (it holds binlog data before the upload; expected no "
+                                 "group write and no access for others)");
+        }
+      },
+      {.test_cases = 8U, .slow = true});
 }
