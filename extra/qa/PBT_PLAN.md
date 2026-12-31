@@ -290,6 +290,7 @@ walker (magic, sizes, log_pos, CRC32, GTID order).
 | D98 | `mysql_property_test::ShortS3OutageDoesNotStopPullMySQL`: pull on S3 (SeaweedFS behind a TCP proxy) with checkpoint_size 1 or checkpoint_interval 1s; after it has caught up, S3 is down for 1 - 10 s while the source commits 1 - 5 rows; pull still runs 15 s after S3 is back, catches up with 1 - 4 more operations, stops cleanly and its storage matches the source (Hrvoje's ticket 98 / PBS-176, Medium; D12 keeps the exit after a long outage) | passed in #69 (closed connections, up to 10 s); ✅ confirms PBT-105 in #70 (connection refused) |
 | D99 | `mysql_property_test::S3EndpointRegionCanBeConfiguredMySQL`: an S3-compatible endpoint whose server is in region R (eu-west-1, eu-central-1, us-west-2, ap-southeast-2 or garage), emulated by a proxy in front of SeaweedFS that answers a request signed for another region with 400 AuthorizationHeaderMalformed; fetch is tried with R in `storage.region` and as `?region=R` in `storage.uri`: at least one must succeed with every request signed for R and the storage matching the server (Hrvoje's ticket 99 / PBS-186, Medium) | ✅ (confirms PBT-106 in #69) |
 | D100 | `mysql_property_test::S3BufferIsNotAccessibleToOtherUsersMySQL`: pull on S3 under umask 000 / 002 / 022 / 027 with storage.fs_buffer_directory naming a missing directory (or one below a missing parent); after pull has caught up and one more row was inserted, the buffer directories PBS created and every buffer file must have mode & 0027 == 0 (Hrvoje's ticket 65, Medium; the foreign-owner part needs a second account and is not covered) | ✅ (confirms PBT-107 in #70) |
+| D101 | `mysql_property_test::GtidModeWalkDoesNotStopPullMySQL`: pull in GTID mode against a gtid_mode=ON source; the source walks down to ON_PERMISSIVE / OFF_PERMISSIVE / OFF (0 - 2 GTID rows at ON_PERMISSIVE on the way down, 0 - 3 rows at the lowest mode, anonymous below ON_PERMISSIVE), its dump threads are killed, it stays there 2 - 6 s and steps back up to ON without commits, then rotates and commits 1 - 3 rows; pull must still be running, catch up and hold every GTID transaction (whole stream without anonymous rows, else exactly gtid_executed) (Hrvoje's ticket 102, Medium) | first run pending (PBT-108) |
 
 GTID auto-positioning: the server starts a GTID dump at the newest binlog
 whose PREVIOUS_GTIDS is a subset of the client's set, so binlogs without
@@ -1658,6 +1659,25 @@ D62 - D70 cover the nine of Manish's ten remaining findings that code can check 
   D41 still fail), 035, 050, 076 (D81 still fails), 020 (replica row).
 - Changed messages only: PBT-040 (stored rw.000001: binlog magic), 058
   (checkpoint_size 4K, 2.46 MB for 141 KB), 088, 089.
+
+### Daily cycle 2026-12-31 (pbt-auto/2026-12-31)
+
+- No .qa-results/daily_sync.json (launchd still not installed); fetched
+  by hand: percona/main unchanged (6924845), percona/0.5 unchanged
+  (60764ed). origin/pbt-init-tomislav = 2deceff (the #70 triage is
+  merged), so today's branch starts from it. No upstream change, so no
+  property needed fixing.
+- Added D101 `GtidModeWalkDoesNotStopPullMySQL` (Hrvoje's ticket 102,
+  Medium, effort M, first of the 2026-12-29 watch's remaining top
+  candidates): pull in GTID mode across a gtid_mode walk of the source
+  (ON -> ON_PERMISSIVE / OFF_PERMISSIVE / OFF -> ON). Its reconnect while
+  the source is below ON gets ER 1236 "... cannot start in AUTO_POSITION
+  mode: this server has GTID_MODE = ... instead of ON", which
+  connection::fetch_binlog_event() raises, so pull exits 1. Expected to
+  fail on every case: known_bugs row PBT-108 (medium, new), first run
+  pending. About 15 - 25 s per case, 8 cases. Premise: the test server has
+  no replication channel with SOURCE_AUTO_POSITION (that would refuse
+  stepping below ON).
 
 ## 6. Open questions
 

@@ -13311,3 +13311,113 @@ BOOST_AUTO_TEST_CASE(S3BufferIsNotAccessibleToOtherUsersMySQL) {
       },
       {.test_cases = 8U, .slow = true});
 }
+
+// ===========================================================================
+// D101: pull in GTID mode across a gtid_mode walk of the source
+// ===========================================================================
+
+// Hrvoje's ticket 102 (Medium, related PBS-176): the README says that in
+// pull mode a network error "does not result in immediate termination of
+// the program. Instead, another reconnection attempt is made."
+// connection::fetch_binlog_event() treats only CR_SERVER_LOST as a lost
+// connection; every other error, including the ER 1236 replies a source
+// sends to COM_BINLOG_DUMP_GTID, ends pull with exit code 1. Two of those
+// replies clear on their own:
+// - the source is below gtid_mode=ON when pull (re)connects (the
+//   documented OFF <-> OFF_PERMISSIVE <-> ON_PERMISSIVE <-> ON walk):
+//   "The replication sender thread cannot start in AUTO_POSITION mode:
+//   this server has GTID_MODE = ON_PERMISSIVE instead of ON.";
+// - a dump reaches an anonymous transaction committed at OFF_PERMISSIVE /
+//   OFF: "Cannot replicate anonymous transaction when AUTO_POSITION = 1";
+//   once the source is ON again and has rotated, a new dump starts in the
+//   new binlog and gets past it.
+//
+// pull runs in GTID mode against a gtid_mode=ON source and catches up. The
+// source steps down to a drawn mode (ON_PERMISSIVE, OFF_PERMISSIVE or OFF),
+// committing 0 - 2 GTID rows at ON_PERMISSIVE on the way down and 0 - 3
+// rows at the lowest mode (anonymous below ON_PERMISSIVE); then its dump
+// threads are killed (pull reconnects while the source is below ON) and
+// the source stays there for 2 - 6 s before stepping back up to ON. No row
+// is committed on the way up (a GTID committed after an anonymous
+// transaction would make every later dump start before it), then the
+// source rotates and commits 1 - 3 rows. pull must still be running, catch
+// up, and hold every GTID transaction of the source: the whole server
+// stream when no anonymous transaction was written, otherwise exactly the
+// server's gtid_executed (anonymous transactions cannot be stored in GTID
+// mode).
+BOOST_AUTO_TEST_CASE(GtidModeWalkDoesNotStopPullMySQL) {
+  pbt::check(
+      [](hegel::TestCase &tc) {
+        server_session server;
+        start_case(tc, server);
+        const auto options{draw_options(tc, true)};
+        pbt::note(tc, "binlog_server: " + describe(options));
+        const auto storage{make_storage(options)};
+        pbt::note(tc, "workload before the walk:");
+        auto before{draw_workload(tc, server.info, 4U)};
+        before.push_back(operation{.kind = op_kind::insert_rows, .count = 1});
+        apply_all(tc, server.sql, before);
+        pull_process pull{tc, *storage};
+        wait_until_pull_caught_up(tc, server.sql, pull);
+        pull.require_running();
+
+        const auto lowest{tc.draw(
+            "lowest_gtid_mode",
+            gs::sampled_from<std::string>({"ON_PERMISSIVE", "OFF_PERMISSIVE", "OFF"}))};
+        const auto rows_on_permissive{tc.draw(
+            "rows_at_on_permissive", gs::integers<int>({.min_value = 0, .max_value = 2}))};
+        const auto rows_at_lowest{
+            tc.draw("rows_at_lowest", gs::integers<int>({.min_value = 0, .max_value = 3}))};
+        const auto hold_ms{tc.draw(
+            "hold_ms", gs::integers<std::uint64_t>({.min_value = 2000U, .max_value = 6000U}))};
+        const bool anonymous{lowest != "ON_PERMISSIVE" && rows_at_lowest > 0};
+        const std::string walk{"ON -> " + lowest + " -> ON"};
+        pbt::note(tc, "source gtid_mode walk " + walk + ": " +
+                          std::to_string(rows_on_permissive) +
+                          " row(s) at ON_PERMISSIVE on the way down, " +
+                          std::to_string(rows_at_lowest) + " row(s) at " + lowest +
+                          (anonymous ? " (anonymous)" : "") + ", held " +
+                          std::to_string(hold_ms) + " ms");
+
+        set_gtid_mode(server.sql, server.info, "ON_PERMISSIVE");
+        for (int i{0}; i < rows_on_permissive; ++i) {
+          apply(server.sql, operation{.kind = op_kind::insert_rows, .count = 1});
+        }
+        set_gtid_mode(server.sql, server.info, lowest);
+        for (int i{0}; i < rows_at_lowest; ++i) {
+          apply(server.sql, operation{.kind = op_kind::insert_rows, .count = 1});
+        }
+        // pull's next connection meets the source below ON
+        kill_dump_threads(server.sql);
+        wait_ms(hold_ms);
+        set_gtid_mode(server.sql, server.info, "ON");
+        apply(server.sql, operation{.kind = op_kind::flush});
+        const auto rows_after{
+            tc.draw("rows_after", gs::integers<int>({.min_value = 1, .max_value = 3}))};
+        for (int i{0}; i < rows_after; ++i) {
+          apply(server.sql, operation{.kind = op_kind::insert_rows, .count = 1});
+        }
+        pbt::note(tc, "source back at ON, rotated, " + std::to_string(rows_after) +
+                          " row(s) committed");
+
+        if (const auto exited{pull.wait_for_exit(std::chrono::seconds{5})}; exited) {
+          pbt::note(tc, "binlog_server log:" + log_tail(*storage, 12U));
+          pbt::require(!exited->signaled, "pull crashed during the source's gtid_mode walk " +
+                                              walk + " (" + exited->describe() + ")");
+          pbt::fail("pull stopped for good after the source's gtid_mode walk " + walk + " (" +
+                    exited->describe() +
+                    "); README: in pull mode an error leads to another attempt, not to the "
+                    "end of the program, and the source is back at gtid_mode=ON");
+        }
+        wait_until_pull_caught_up(tc, server.sql, pull);
+        pull.stop();
+        if (!anonymous) {
+          require_storage_matches_server(tc, server.sql, server.info, *storage);
+          return;
+        }
+        pbt::require_equal(stored_gtids(tc, *storage), server_executed(server.sql),
+                           "stored GTIDs (list) = the server's gtid_executed after the "
+                           "anonymous transactions and the rotation");
+      },
+      {.test_cases = 8U, .slow = true});
+}
